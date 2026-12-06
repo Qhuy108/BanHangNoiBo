@@ -23,7 +23,12 @@ async function main() {
     return;
   }
 
-  const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || 'ChangeMe123!';
+  const defaultPassword = process.env.SEED_DEFAULT_PASSWORD?.trim();
+  if (!defaultPassword || defaultPassword.length < 8) {
+    throw new Error(
+      'SEED_DEFAULT_PASSWORD must be configured with at least 8 characters when AUTO_SEED_IF_EMPTY=true.',
+    );
+  }
   const passwordHash = hashPassword(defaultPassword);
 
   for (const member of DEFAULT_MEMBERS) {

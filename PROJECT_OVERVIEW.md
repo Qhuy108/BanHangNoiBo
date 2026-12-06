@@ -36,3 +36,4 @@ Website **Mobile-first** phục vụ nhóm 4 thành viên bán **1 sản phẩm 
   - Tạo multi-stage `Dockerfile` (Node 24 Alpine, cài `openssl`, Prisma `6.19.3` migrate offline, non-root `nextjs`), `docker-entrypoint.sh` (LF), `prisma/bootstrap-seed.mjs` (chỉ seed khi DB trống), cập nhật `COOKIE_SECURE` trong `src/lib/auth-server.ts` và `docker-compose.yml` full-stack.
   - Kiểm thử chạy thật `docker compose up --build -d`: migration, bootstrap check, `GET /api/health` (`200`), `POST /api/auth/login` (`200`), `GET /api/auth/me` (`200`) đều pass.
   - Tạo `.github/workflows/ci-docker.yml` (test + build + đẩy GHCR) và tài liệu `docs/AZURE_DEPLOY.md` cho gói Azure for Students.
+  - Khắc phục các phát hiện của `quality-critic` (thêm `docker/setup-buildx-action@v3` & `permissions` tối thiểu cho CI, bỏ mật khẩu seed fallback ở production, `chmod 0755` entrypoint, bind Postgres Docker về `127.0.0.1`, hướng dẫn dùng Azure Container Apps Secrets).

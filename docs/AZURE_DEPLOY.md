@@ -55,13 +55,19 @@ Tài liệu này hướng dẫn từng bước đưa ứng dụng **Quản Lý B
    - *(Nếu Private)* **Username:** `<github-username>`, **Password:** `<Classic PAT read:packages>`.
    - **Image and tag:** `<github-username-viet-thuong>/banhangnoibo:latest`.
    - **CPU & Memory:** `0.25 vCPU` · `0.5 GiB` (hoặc `0.5 vCPU` · `1.0 GiB`).
-   - Kéo xuống phần **Environment variables**, thêm đầy đủ:
-     - `DATABASE_URL` = chuỗi kết nối PostgreSQL ở Bước 2 (có `?sslmode=require`)
-     - `JWT_SECRET` = chuỗi bí mật ngẫu nhiên dài ít nhất 32 ký tự
-     - `AUTO_SEED_IF_EMPTY` = `true` *(để tự tạo 4 tài khoản mẫu ở lần khởi động đầu tiên)*
-     - `SEED_DEFAULT_PASSWORD` = mật khẩu tạm ban đầu cho lần đăng nhập đầu (VD `ChangeMe123!`)
-     - `ENABLE_IN_PROCESS_CRON` = `false` *(sẽ bật sang `true` ở Giai đoạn 5)*
-     - **Tuyệt đối KHÔNG đặt `COOKIE_SECURE=false`** trên Azure (mặc định production bật `Secure=true` cho HTTPS).
+   - Kéo xuống phần **Secrets & Environment variables** *(nên lưu các khóa nhạy cảm vào mục **Secrets** của Container App rồi tham chiếu qua `secretref` thay vì gõ trực tiếp dạng plain text)*:
+     - **Secrets nên tạo:**
+       - `database-url` = chuỗi kết nối PostgreSQL ở Bước 2 (có `?sslmode=require`)
+       - `jwt-secret` = chuỗi bí mật ngẫu nhiên dài ít nhất 32 ký tự
+       - `seed-default-password` = mật khẩu tạm mạnh (tối thiểu 8 ký tự) cho lần đăng nhập đầu
+     - **Environment variables:**
+       - `DATABASE_URL` → reference secret `database-url`
+       - `JWT_SECRET` → reference secret `jwt-secret`
+       - `AUTO_SEED_IF_EMPTY` = `true` *(để tự tạo 4 tài khoản mẫu ở lần khởi động đầu tiên)*
+       - `SEED_DEFAULT_PASSWORD` → reference secret `seed-default-password`
+       - `ENABLE_IN_PROCESS_CRON` = `false` *(sẽ bật sang `true` ở Giai đoạn 5)*
+       - **Tuyệt đối KHÔNG đặt `COOKIE_SECURE=false`** trên Azure (mặc định production bật `Secure=true` cho HTTPS).
+       - **Cảnh báo bảo mật:** Không commit `.env`, chuỗi `DATABASE_URL`, token GHCR hay API key lên GitHub hoặc gửi qua nhóm chat.
 4. Tab **Ingress**:
    - **Ingress:** `Enabled`
    - **Ingress traffic:** `Accepting traffic from anywhere`
@@ -82,4 +88,4 @@ Tài liệu này hướng dẫn từng bước đưa ứng dụng **Quản Lý B
 ## Bước 6: Cập Nhật Bản Mới Khi Xong Giai Đoạn 5 (Telegram) & Giai Đoạn 6 (AI)
 1. Sau khi `git push` code mới lên GitHub và đợi workflow **`CI & Docker Image (GHCR)`** chạy xong:
 2. Vào Azure Portal → Container App → **Application → Revisions and replicas** → bấm **Create new revision** (hoặc **Containers → Edit and deploy**).
-3. Giữ nguyên tag `ghcr.io/<username>/banhangnoibo:latest` (hoặc đổi sang tag `:sha-...` mới nhất trên GHCR để ép Azure kéo image mới chắc chắn 100%), bổ sung các biến môi trường mới (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ENABLE_IN_PROCESS_CRON="true"`, `AI_API_KEY`...) rồi bấm **Create**.
+3. Giữ nguyên tag `ghcr.io/<username>/banhangnoibo:latest` (hoặc đổi sang tag `:sha-...` mới nhất trên GHCR để ép Azure kéo image mới chắc chắn 100%), bổ sung các khóa bí mật mới vào mục **Secrets** rồi tham chiếu sang **Environment variables** (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ENABLE_IN_PROCESS_CRON="true"`, `AI_API_KEY`...) rồi bấm **Create**.

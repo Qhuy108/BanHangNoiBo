@@ -40,10 +40,11 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 }
 
 function isCookieSecure(): boolean {
-  if (process.env.COOKIE_SECURE === 'false') {
+  const raw = process.env.COOKIE_SECURE?.trim().toLowerCase();
+  if (raw === 'false') {
     return false;
   }
-  if (process.env.COOKIE_SECURE === 'true') {
+  if (raw === 'true') {
     return true;
   }
   return process.env.NODE_ENV === 'production';
