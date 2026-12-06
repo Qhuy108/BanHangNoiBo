@@ -1,0 +1,24 @@
+# Quản Lý Bán Hàng Nội Bộ (`sales-app`)
+
+## 1. Mục tiêu dự án
+Website **Mobile-first** phục vụ nhóm 4 thành viên bán **1 sản phẩm duy nhất** qua các kênh social (`Facebook`, `TikTok`, `Zalo`) và chào hàng trực tiếp (`Chào trực tiếp`), giúp:
+- Nhập đơn siêu tốc trên điện thoại (chế độ `Giao hẹn` và `Bán trực tiếp`).
+- Theo dõi lịch giao hàng, trạng thái thanh toán (`Đã chuyển khoản` / `COD`), và nhắc việc tự động.
+- Đánh giá hiệu suất 4 thành viên, thống kê theo kênh bán và xuất báo cáo CSV cho đồ án.
+- Tích hợp Telegram Bot nhắc lịch giao hàng và Trợ lý AI hỗ trợ tra cứu / đề xuất thao tác có xác nhận.
+
+## 2. Kiến trúc & Công nghệ sử dụng
+- **Framework:** Next.js `16.5.0` (App Router, TypeScript, `output: 'standalone'`), React `19`, Tailwind CSS `4`, `lucide-react`.
+- **Database & ORM:** PostgreSQL `16` + Prisma `6.19.3` (tách DB khỏi container ứng dụng).
+- **Xác thực:** Cookie JWT HS256 (`jose` ở tầng Edge `src/proxy.ts`) + băm mật khẩu `crypto.scryptSync` (Node.js built-in).
+- **Kiểm thử:** Vitest (`vitest run`).
+- **Hạ tầng triển khai:** Docker + GitHub Actions (`ghcr.io`) → Azure Container Apps & Azure Database for PostgreSQL Flexible Server.
+
+## 3. Nhật ký triển khai
+- **Giai đoạn 1 — Task 1:**
+  - Khởi tạo dự án `sales-app` với phiên bản cố định (`next@16.5.0`, `prisma@6.19.3`, `@prisma/client@6.19.3`).
+  - Thiết lập `docker-compose.yml` chạy PostgreSQL 16 local, chạy migration `20261206083304_init` và seed 4 tài khoản tạm (`leader@nhom.local`, `tv2@nhom.local`, `tv3@nhom.local`, `tv4@nhom.local`).
+  - Lưu đặc tả kỹ thuật tại `docs/TECHNICAL_SPEC.md`.
+- **Giai đoạn 1 — Task 2:**
+  - Cài đặt `src/lib/pricing.ts` (giá bậc thang 15.000đ cho 1 món, 10.000đ/món từ 2 món) và `src/lib/time.ts` (xử lý & hiển thị múi giờ Việt Nam `Asia/Ho_Chi_Minh`).
+  - Xác minh 11/11 unit tests (`tests/pricing-and-time.test.ts`) và `tsc --noEmit` đều pass.

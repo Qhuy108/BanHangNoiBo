@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  LEADER
+  MEMBER
+}
+
+enum SalesChannel {
+  FACEBOOK
+  TIKTOK
+  ZALO
+  DIRECT
+}
+
+enum PaymentMethod {
+  TRANSFER
+  COD
+}
+
+enum OrderStatus {
+  PENDING
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  passwordHash     String   @map("password_hash")
+  role             Role     @default(MEMBER)
+  telegramUsername String?  @map("telegram_username")
+  createdAt        DateTime @default(now()) @map("created_at")
+  orders           Order[]
+
+  @@map("users")
+}
+
+model Order {
+  id                 String        @id @default(cuid())
+  assigneeId         String        @map("assignee_id")
+  assignee           User          @relation(fields: [assigneeId], references: [id])
+  customerName       String        @map("customer_name")
+  customerPhone      String?       @map("customer_phone")
+  channel            SalesChannel
+  deliveryAddress    String?       @map("delivery_address")
+  scheduledAt        DateTime?     @map("scheduled_at")
+  quantity           Int
+  totalAmount        Int           @map("total_amount")
+  paymentMethod      PaymentMethod @map("payment_method")
+  status             OrderStatus   @default(PENDING)
+  note               String?
+  deliveredAt        DateTime?     @map("delivered_at")
+  remindedUpcomingAt DateTime?     @map("reminded_upcoming_at")
+  remindedOverdueAt  DateTime?     @map("reminded_overdue_at")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  @@index([assigneeId])
+  @@index([status, scheduledAt])
+  @@index([status, deliveredAt])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model NotificationLog {
+  id     String   @id @default(cuid())
+  key    String   @unique
+  sentAt DateTime @default(now()) @map("sent_at")
+
+  @@map("notification_logs")
+}
