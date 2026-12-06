@@ -22,3 +22,8 @@ Website **Mobile-first** phục vụ nhóm 4 thành viên bán **1 sản phẩm 
 - **Giai đoạn 1 — Task 2:**
   - Cài đặt `src/lib/pricing.ts` (giá bậc thang 15.000đ cho 1 món, 10.000đ/món từ 2 món) và `src/lib/time.ts` (xử lý & hiển thị múi giờ Việt Nam `Asia/Ho_Chi_Minh`).
   - Xác minh 11/11 unit tests (`tests/pricing-and-time.test.ts`) và `tsc --noEmit` đều pass.
+- **Giai đoạn 2 — Task 3–5 & Rà soát bảo mật (`quality-critic`):**
+  - Cài đặt xác thực tách Edge/Node (`src/lib/session.ts` + `src/lib/password.ts` + `src/lib/auth-server.ts`), `src/proxy.ts` chuẩn Next.js 16, RBAC (`src/lib/permissions.ts`), và API quản lý 4 thành viên (`PATCH /api/users/[id]`, `/api/auth/*`, `/api/health`).
+  - Cài đặt CRUD đơn hàng (`src/lib/orders.ts`, `/api/orders/*`) hỗ trợ 2 chế độ `SCHEDULED` / `DIRECT`, bộ lọc đa chiều, reset cờ nhắc Telegram khi đổi giờ hẹn.
+  - Cài đặt Dashboard thống kê theo ngày giao thành công (`src/lib/analytics.ts`, `/api/dashboard`) và xuất Excel CSV UTF-8 BOM chống formula injection (`src/lib/csv.ts`, `/api/export/orders`).
+  - Khắc phục các phát hiện của `quality-critic` (chặn ép kiểu `totalAmount=0`, chặn tràn `INT4`, bắt `P2025`, chặn whitespace CSV injection, email/password validation); xác minh **29/29 tests** và `tsc --noEmit` pass 100%.

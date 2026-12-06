@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { prisma } from '@/lib/db';
@@ -21,6 +22,8 @@ export async function PATCH(
     select: {
       id: true,
       assigneeId: true,
+      channel: true,
+      deliveryAddress: true,
       scheduledAt: true,
       status: true,
       deliveredAt: true,
@@ -53,22 +56,28 @@ export async function PATCH(
     return NextResponse.json({ error: 'Không có trường nào cần cập nhật.' }, { status: 400 });
   }
 
-  const updated = await prisma.order.update({
-    where: { id },
-    data: updateData,
-    include: {
-      assignee: {
-        select: {
-          id: true,
-          name: true,
-          role: true,
-          telegramUsername: true,
+  try {
+    const updated = await prisma.order.update({
+      where: { id },
+      data: updateData,
+      include: {
+        assignee: {
+          select: {
+            id: true,
+            name: true,
+            role: true,
+            telegramUsername: true,
+          },
         },
       },
-    },
-  });
-
-  return NextResponse.json({ order: updated });
+    });
+    return NextResponse.json({ order: updated });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+      return NextResponse.json({ error: 'Không tìm thấy đơn hàng.' }, { status: 404 });
+    }
+    throw err;
+  }
 }
 
 export async function DELETE(
@@ -88,15 +97,13 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const existing = await prisma.order.findUnique({
-    where: { id },
-    select: { id: true },
-  });
-
-  if (!existing) {
-    return NextResponse.json({ error: 'Không tìm thấy đơn hàng.' }, { status: 404 });
+  try {
+    await prisma.order.delete({ where: { id } });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+      return NextResponse.json({ error: 'Không tìm thấy đơn hàng.' }, { status: 404 });
+    }
+    throw err;
   }
-
-  await prisma.order.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
 }

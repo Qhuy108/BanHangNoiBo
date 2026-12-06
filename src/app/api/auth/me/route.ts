@@ -62,11 +62,11 @@ export async function PATCH(request: Request) {
     updateData.telegramUsername = telegramUsername;
   }
 
-  const hasPasswordChange = body.newPassword !== undefined || body.currentPassword !== undefined;
+  const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+  const hasPasswordChange = currentPassword !== '' || newPassword !== '';
   if (hasPasswordChange) {
-    const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
-    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
-    if (!currentPassword || newPassword.length < 6) {
+    if (!currentPassword || newPassword.trim().length < 6) {
       return NextResponse.json(
         { error: 'Cần nhập mật khẩu hiện tại và mật khẩu mới tối thiểu 6 ký tự.' },
         { status: 400 },

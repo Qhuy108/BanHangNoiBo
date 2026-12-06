@@ -102,6 +102,8 @@ describe('Excel CSV export with UTF-8 BOM & formula injection protection', () =>
     expect(escapeCsvCell('-5000')).toBe("'-5000");
     expect(escapeCsvCell('@SUM(A1)')).toBe("'@SUM(A1)");
     expect(escapeCsvCell('=1+1, test')).toBe(`"'=1+1, test"`);
+    expect(escapeCsvCell('  =CMD()')).toBe("'  =CMD()");
+    expect(escapeCsvCell('\n=1+1')).toBe(`"'\n=1+1"`);
   });
 
   it('starts with UTF-8 BOM and formats timestamps in Vietnam UTC+7', () => {

@@ -25,6 +25,8 @@ export interface OrderFilterParams {
 const VALID_CHANNELS = new Set<SalesChannel>(['FACEBOOK', 'TIKTOK', 'ZALO', 'DIRECT']);
 const VALID_PAYMENTS = new Set<PaymentMethod>(['TRANSFER', 'COD']);
 const VALID_STATUSES = new Set<OrderStatus>(['PENDING', 'DELIVERED', 'CANCELLED']);
+const MAX_QUANTITY = 100_000;
+const MAX_PG_INT = 2_147_483_647;
 
 function parseEnum<T extends string>(value: unknown, allowed: Set<T>, label: string): T {
   if (typeof value !== 'string' || !allowed.has(value as T)) {
@@ -44,10 +46,34 @@ function parseOptionalString(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
+function parseStrictNonNegativeInt(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const num = Number(trimmed);
+      return Number.isSafeInteger(num) ? num : null;
+    }
+  }
+  return null;
+}
+
 function parsePositiveInt(value: unknown, label: string): number {
-  const num = typeof value === 'number' ? value : Number(value);
-  if (!Number.isInteger(num) || num < 1) {
-    throw new OrderValidationError(`${label} phải là số nguyên >= 1.`);
+  const num = parseStrictNonNegativeInt(value);
+  if (num === null || num < 1 || num > MAX_QUANTITY) {
+    throw new OrderValidationError(`${label} phải là số nguyên từ 1 đến ${MAX_QUANTITY}.`);
+  }
+  return num;
+}
+
+function parseExplicitTotalAmount(value: unknown): number {
+  const num = parseStrictNonNegativeInt(value);
+  if (num === null || num > MAX_PG_INT) {
+    throw new OrderValidationError(
+      `Tổng tiền phải là số nguyên từ 0 đến ${MAX_PG_INT.toLocaleString('en-US')}.`,
+    );
   }
   return num;
 }
@@ -56,11 +82,7 @@ function parseTotalAmount(value: unknown, quantity: number): number {
   if (value === undefined || value === null || value === '') {
     return calculateOrderTotal(quantity);
   }
-  const num = typeof value === 'number' ? value : Number(value);
-  if (!Number.isInteger(num) || num < 0) {
-    throw new OrderValidationError('Tổng tiền phải là số nguyên >= 0.');
-  }
-  return num;
+  return parseExplicitTotalAmount(value);
 }
 
 function parseScheduledDateInput(value: unknown): Date {
@@ -87,10 +109,13 @@ export function validateCreateOrderInput(
   user: SessionUser,
   now: Date = new Date(),
 ) {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new OrderValidationError('Dữ liệu đơn hàng không hợp lệ.');
   }
   const body = raw as Record<string, unknown>;
+  if (body.mode !== undefined && body.mode !== 'DIRECT' && body.mode !== 'SCHEDULED') {
+    throw new OrderValidationError('Chế độ tạo đơn không hợp lệ.');
+  }
   const mode = body.mode === 'DIRECT' ? 'DIRECT' : 'SCHEDULED';
   const quantity = parsePositiveInt(body.quantity, 'Số lượng');
   const totalAmount = parseTotalAmount(body.totalAmount, quantity);
@@ -168,13 +193,15 @@ export interface ValidatedOrderUpdate {
 export function validateUpdateOrderInput(
   raw: unknown,
   existing: {
+    channel?: SalesChannel;
+    deliveryAddress?: string | null;
     scheduledAt: Date | null;
     status: OrderStatus;
     deliveredAt: Date | null;
   },
   now: Date = new Date(),
 ): ValidatedOrderUpdate {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new OrderValidationError('Dữ liệu cập nhật không hợp lệ.');
   }
   const body = raw as Record<string, unknown>;
@@ -209,11 +236,7 @@ export function validateUpdateOrderInput(
   }
 
   if (body.totalAmount !== undefined) {
-    const num = typeof body.totalAmount === 'number' ? body.totalAmount : Number(body.totalAmount);
-    if (!Number.isInteger(num) || num < 0) {
-      throw new OrderValidationError('Tổng tiền phải là số nguyên >= 0.');
-    }
-    updateData.totalAmount = num;
+    updateData.totalAmount = parseExplicitTotalAmount(body.totalAmount);
   }
 
   if (body.paymentMethod !== undefined) {
@@ -248,6 +271,22 @@ export function validateUpdateOrderInput(
       updateData.deliveredAt = existing.deliveredAt ?? now;
     } else {
       updateData.deliveredAt = null;
+    }
+  }
+
+  const effectiveStatus = updateData.status ?? existing.status;
+  const effectiveChannel = updateData.channel ?? existing.channel;
+  const effectiveAddress =
+    updateData.deliveryAddress !== undefined ? updateData.deliveryAddress : existing.deliveryAddress;
+  const effectiveScheduledAt =
+    updateData.scheduledAt !== undefined ? updateData.scheduledAt : existing.scheduledAt;
+
+  if (effectiveStatus === 'PENDING' && effectiveChannel !== 'DIRECT') {
+    if (body.deliveryAddress !== undefined && !effectiveAddress) {
+      throw new OrderValidationError('Đơn chờ giao không được xóa trống địa điểm hẹn.');
+    }
+    if (body.scheduledAt !== undefined && !effectiveScheduledAt) {
+      throw new OrderValidationError('Đơn chờ giao không được xóa trống giờ hẹn.');
     }
   }
 

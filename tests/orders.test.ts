@@ -121,14 +121,34 @@ describe('validateCreateOrderInput', () => {
     expect(byLeader.assigneeId).toBe('u_member');
   });
 
-  it('rejects invalid quantity <= 0', () => {
+  it('rejects invalid quantity <= 0, booleans, or INT4 overflow', () => {
+    expect(() =>
+      validateCreateOrderInput({ mode: 'DIRECT', quantity: 0, paymentMethod: 'COD' }, member, now),
+    ).toThrow(OrderValidationError);
     expect(() =>
       validateCreateOrderInput(
-        {
-          mode: 'DIRECT',
-          quantity: 0,
-          paymentMethod: 'COD',
-        },
+        { mode: 'DIRECT', quantity: true, paymentMethod: 'COD' },
+        member,
+        now,
+      ),
+    ).toThrow(OrderValidationError);
+    expect(() =>
+      validateCreateOrderInput(
+        { mode: 'DIRECT', quantity: 300000, paymentMethod: 'COD' },
+        member,
+        now,
+      ),
+    ).toThrow(OrderValidationError);
+    expect(() =>
+      validateCreateOrderInput(
+        { mode: 'DIRECT', quantity: 1, totalAmount: 3_000_000_000, paymentMethod: 'COD' },
+        member,
+        now,
+      ),
+    ).toThrow(OrderValidationError);
+    expect(() =>
+      validateCreateOrderInput(
+        { mode: 'UNKNOWN_MODE', quantity: 1, paymentMethod: 'COD' },
         member,
         now,
       ),
@@ -138,11 +158,31 @@ describe('validateCreateOrderInput', () => {
 
 describe('validateUpdateOrderInput', () => {
   const existing = {
+    channel: 'FACEBOOK' as const,
+    deliveryAddress: 'Cổng B KTX',
     scheduledAt: new Date('2026-12-06T07:30:00.000Z'),
     status: 'PENDING' as const,
     deliveredAt: null,
   };
   const now = new Date('2026-12-06T09:00:00.000Z');
+
+  it('rejects coercing empty string, null, or boolean to 0 on totalAmount', () => {
+    expect(() => validateUpdateOrderInput({ totalAmount: '' }, existing, now)).toThrow(
+      OrderValidationError,
+    );
+    expect(() => validateUpdateOrderInput({ totalAmount: null }, existing, now)).toThrow(
+      OrderValidationError,
+    );
+    expect(() => validateUpdateOrderInput({ totalAmount: false }, existing, now)).toThrow(
+      OrderValidationError,
+    );
+    expect(() =>
+      validateUpdateOrderInput({ deliveryAddress: '' }, existing, now),
+    ).toThrow(OrderValidationError);
+    expect(() =>
+      validateUpdateOrderInput({ scheduledAt: null }, existing, now),
+    ).toThrow(OrderValidationError);
+  });
 
   it('resets reminder flags when scheduledAt changes, and keeps them when unchanged', () => {
     const changed = validateUpdateOrderInput(

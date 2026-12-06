@@ -45,7 +45,7 @@ export async function PATCH(
 
   if (body.email !== undefined) {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    if (!email || !email.includes('@')) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: 'Email không hợp lệ.' }, { status: 400 });
     }
     updateData.email = email;

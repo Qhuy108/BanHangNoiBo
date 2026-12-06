@@ -38,7 +38,7 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   CANCELLED: 'Đã hủy',
 };
 
-const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX_RE = /^[\s\u00A0]*[=+\-@]|^[\t\r\n]/;
 
 /** Escape một ô CSV theo RFC-4180 và vô hiệu hóa công thức Excel (formula injection). */
 export function escapeCsvCell(raw: string | number | null | undefined): string {
