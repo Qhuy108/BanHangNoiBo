@@ -124,6 +124,17 @@ export function formatVnDateTime(date: Date): string {
   return `${get('hour')}:${get('minute')} ${get('day')}/${get('month')}/${get('year')}`;
 }
 
+/** Định dạng Date thành chuỗi YYYY-MM-DDTHH:mm theo giờ VN để gắn vào input datetime-local. */
+export function toVnDateTimeLocalInput(date: Date): string {
+  const shifted = toVnShiftedDate(date);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  const hour = String(shifted.getUTCHours()).padStart(2, '0');
+  const minute = String(shifted.getUTCMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hour}:${minute}`;
+}
+
 /** Phân loại mức độ gấp của đơn PENDING dựa theo giờ hẹn giao. */
 export function classifyDeliveryUrgency(
   scheduledAt: Date | null,

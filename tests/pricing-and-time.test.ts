@@ -10,6 +10,7 @@ import {
   getVnDayBounds,
   isVnMorningDigestWindow,
   parseVnDateTimeLocal,
+  toVnDateTimeLocalInput,
 } from '@/lib/time';
 
 describe('calculateOrderTotal', () => {
@@ -69,6 +70,7 @@ describe('Vietnam timezone (UTC+7) helpers', () => {
     const utcDate = new Date('2026-12-06T07:30:00.000Z');
     expect(formatVnTime(utcDate)).toBe('14:30');
     expect(formatVnDateTime(utcDate)).toBe('14:30 06/12/2026');
+    expect(toVnDateTimeLocalInput(utcDate)).toBe('2026-12-06T14:30');
   });
 
   it('classifies delivery urgency accurately', () => {
