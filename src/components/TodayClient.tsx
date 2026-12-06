@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { classifyDeliveryUrgency } from '@/lib/time';
 import type { OrderItem } from '@/lib/types';
@@ -20,32 +20,44 @@ export function TodayClient() {
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadOrders = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setError('');
     try {
       const params = new URLSearchParams({ scope: 'today' });
       if (scopeMine) {
         params.set('assigneeId', user.id);
       }
-      const res = await fetch(`/api/orders?${params.toString()}`, { cache: 'no-store' });
+      const res = await fetch(`/api/orders?${params.toString()}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setError(data.error || 'Không tải được lịch giao hôm nay.');
         return;
       }
       setOrders(data.orders ?? []);
       setNowMs(Date.now());
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [scopeMine, user.id]);
 
   useEffect(() => {
     setLoading(true);
     void loadOrders();
+    return () => abortRef.current?.abort();
   }, [loadOrders]);
 
   useEffect(() => {

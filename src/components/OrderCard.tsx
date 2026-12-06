@@ -65,7 +65,7 @@ export function OrderCard({
             onSelect(order);
           }
         }}
-        className="cursor-pointer space-y-2 outline-none"
+        className="cursor-pointer space-y-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">

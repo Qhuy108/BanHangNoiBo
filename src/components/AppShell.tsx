@@ -44,7 +44,7 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
     <AppSessionContext.Provider value={{ user: initialUser, members: initialMembers }}>
       <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col bg-slate-50">
         <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex min-h-[44px] items-center gap-2 pr-1">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
               <ShoppingBag className="h-5 w-5" aria-hidden="true" />
             </span>
@@ -61,7 +61,9 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
           </button>
         </header>
 
-        <main className="flex-1 px-3 pt-3 pb-24 sm:px-4">{children}</main>
+        <main className="flex-1 px-3 pt-3 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] sm:px-4">
+          {children}
+        </main>
 
         <nav
           aria-label="Điều hướng chính"

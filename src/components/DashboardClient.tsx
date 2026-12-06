@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, Download, PackageCheck, ShoppingBag, TrendingUp, Wallet } from 'lucide-react';
 import { formatVnd } from '@/lib/pricing';
 import { getVnDateKey } from '@/lib/time';
@@ -31,8 +31,12 @@ export function DashboardClient() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadDashboard = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError('');
     try {
@@ -40,22 +44,27 @@ export function DashboardClient() {
       if (dateFrom) params.set('dateFrom', dateFrom);
       if (dateTo) params.set('dateTo', dateTo);
       const url = params.toString() ? `/api/dashboard?${params.toString()}` : '/api/dashboard';
-      const res = await fetch(url, { cache: 'no-store' });
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
       const json = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setError(json.error || 'Không tải được dữ liệu hiệu suất.');
         return;
       }
       setData(json);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [dateFrom, dateTo]);
 
   useEffect(() => {
     void loadDashboard();
+    return () => abortRef.current?.abort();
   }, [loadDashboard]);
 
   function selectPreset(next: Exclude<DatePreset, 'custom'>) {
@@ -87,7 +96,7 @@ export function DashboardClient() {
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          Xuất Excel (.csv)
+          Xuất tất cả (.csv)
         </a>
       </div>
 

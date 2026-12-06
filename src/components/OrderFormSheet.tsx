@@ -35,7 +35,9 @@ export function OrderFormSheet({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [scheduledAt, setScheduledAt] = useState(getDefaultScheduledInput);
   const [quantity, setQuantity] = useState(1);
+  const [quantityText, setQuantityText] = useState('1');
   const [totalAmount, setTotalAmount] = useState(15000);
+  const [totalAmountText, setTotalAmountText] = useState('15000');
   const [manualPrice, setManualPrice] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [assigneeId, setAssigneeId] = useState(currentUser.id);
@@ -52,7 +54,9 @@ export function OrderFormSheet({
       setDeliveryAddress('');
       setScheduledAt(getDefaultScheduledInput());
       setQuantity(1);
+      setQuantityText('1');
       setTotalAmount(15000);
+      setTotalAmountText('15000');
       setManualPrice(false);
       setPaymentMethod('COD');
       setAssigneeId(currentUser.id);
@@ -64,8 +68,11 @@ export function OrderFormSheet({
   function updateQuantity(next: number) {
     const safeQty = Math.max(1, Math.min(100000, Math.floor(next) || 1));
     setQuantity(safeQty);
+    setQuantityText(String(safeQty));
     if (!manualPrice) {
-      setTotalAmount(calculateOrderTotal(safeQty));
+      const nextTotal = calculateOrderTotal(safeQty);
+      setTotalAmount(nextTotal);
+      setTotalAmountText(String(nextTotal));
     }
   }
 
@@ -158,7 +165,10 @@ export function OrderFormSheet({
                   onClick={() => {
                     setManualPrice(false);
                     setQuantity(preset);
-                    setTotalAmount(calculateOrderTotal(preset));
+                    setQuantityText(String(preset));
+                    const nextTotal = calculateOrderTotal(preset);
+                    setTotalAmount(nextTotal);
+                    setTotalAmountText(String(nextTotal));
                   }}
                   className={`min-h-[44px] min-w-[44px] rounded-xl border px-2.5 text-sm font-bold ${
                     quantity === preset
@@ -183,11 +193,23 @@ export function OrderFormSheet({
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
               <input
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={1}
-                value={quantity}
-                onChange={(e) => updateQuantity(Number(e.target.value))}
+                value={quantityText}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  setQuantityText(digits);
+                  if (digits) {
+                    const parsed = Math.max(1, Math.min(100000, Number(digits)));
+                    setQuantity(parsed);
+                    if (!manualPrice) {
+                      const nextTotal = calculateOrderTotal(parsed);
+                      setTotalAmount(nextTotal);
+                      setTotalAmountText(String(nextTotal));
+                    }
+                  }
+                }}
+                onBlur={() => updateQuantity(Number(quantityText))}
                 aria-label="Số lượng"
                 className="min-h-[44px] w-16 rounded-xl border border-slate-300 bg-white text-center text-base font-bold"
               />
@@ -207,13 +229,23 @@ export function OrderFormSheet({
               </label>
               <input
                 id="order-total"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={0}
-                value={totalAmount}
+                value={totalAmountText}
                 onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
                   setManualPrice(true);
-                  setTotalAmount(Math.max(0, Math.floor(Number(e.target.value) || 0)));
+                  setTotalAmountText(digits);
+                  if (digits) {
+                    setTotalAmount(Math.min(2_147_483_647, Number(digits)));
+                  }
+                }}
+                onBlur={() => {
+                  const safeTotal = totalAmountText
+                    ? Math.min(2_147_483_647, Number(totalAmountText))
+                    : 0;
+                  setTotalAmount(safeTotal);
+                  setTotalAmountText(String(safeTotal));
                 }}
                 className="mt-0.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-right text-base font-extrabold text-emerald-700"
               />

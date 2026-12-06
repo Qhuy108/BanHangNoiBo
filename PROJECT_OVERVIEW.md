@@ -27,3 +27,7 @@ Website **Mobile-first** phục vụ nhóm 4 thành viên bán **1 sản phẩm 
   - Cài đặt CRUD đơn hàng (`src/lib/orders.ts`, `/api/orders/*`) hỗ trợ 2 chế độ `SCHEDULED` / `DIRECT`, bộ lọc đa chiều, reset cờ nhắc Telegram khi đổi giờ hẹn.
   - Cài đặt Dashboard thống kê theo ngày giao thành công (`src/lib/analytics.ts`, `/api/dashboard`) và xuất Excel CSV UTF-8 BOM chống formula injection (`src/lib/csv.ts`, `/api/export/orders`).
   - Khắc phục các phát hiện của `quality-critic` (chặn ép kiểu `totalAmount=0`, chặn tràn `INT4`, bắt `P2025`, chặn whitespace CSV injection, email/password validation); xác minh **29/29 tests** và `tsc --noEmit` pass 100%.
+- **Giai đoạn 3 — Task 6 & Rà soát Frontend (`quality-critic`):**
+  - Xây dựng giao diện Mobile-first 4 tab đáy (`/` Hôm nay, `/orders` Đơn hàng & Bộ lọc, `/dashboard` Hiệu suất & Xuất CSV, `/chat` Placeholder) + `/login` + Bottom Sheet (`OrderFormSheet`, `OrderDetailSheet`, `ProfileTeamSheet`) dùng native `<dialog>`.
+  - Khắc phục các phát hiện của `quality-critic` (reset stale state & `new-password` autofill ở `ProfileTeamSheet`, tăng khoảng trống cuộn tránh nút `+ Tạo đơn` che nút `Đã giao`, safe-area padding ở `BottomSheet`, `AbortController` chống race condition fetch, giữ state chuỗi cho ô số lượng/tổng tiền khi nhập trên mobile).
+  - Xác minh **29/29 tests**, `tsc --noEmit` và `npm run build` pass 100%.

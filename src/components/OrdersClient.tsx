@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Plus, Search } from 'lucide-react';
 import type { OrderItem } from '@/lib/types';
 import { useAppSession } from './AppShell';
@@ -25,6 +25,8 @@ export function OrdersClient() {
   const [markingId, setMarkingId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const abortRef = useRef<AbortController | null>(null);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -39,21 +41,29 @@ export function OrdersClient() {
   }, [q, assigneeId, paymentMethod, status, channel, dateFrom, dateTo]);
 
   const loadOrders = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError('');
     try {
       const url = queryString ? `/api/orders?${queryString}` : '/api/orders';
-      const res = await fetch(url, { cache: 'no-store' });
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
       const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setError(data.error || 'Không tải được danh sách đơn hàng.');
         return;
       }
       setOrders(data.orders ?? []);
-    } catch {
+      setNowMs(Date.now());
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [queryString]);
 
@@ -61,7 +71,10 @@ export function OrdersClient() {
     const timer = window.setTimeout(() => {
       void loadOrders();
     }, 180);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [loadOrders]);
 
   async function handleMarkDelivered(order: OrderItem) {
@@ -229,7 +242,7 @@ export function OrdersClient() {
               key={order.id}
               order={order}
               currentUser={user}
-              nowMs={Date.now()}
+              nowMs={nowMs}
               markingId={markingId}
               onMarkDelivered={handleMarkDelivered}
               onSelect={setSelectedOrder}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut, ShieldCheck, UserCog } from 'lucide-react';
 import type { MemberItem } from '@/lib/types';
@@ -41,6 +41,23 @@ export function ProfileTeamSheet({
   const [teamMessage, setTeamMessage] = useState('');
   const [teamError, setTeamError] = useState('');
   const [savingTeam, setSavingTeam] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTelegramUsername(user.telegramUsername ?? '');
+      setCurrentPassword('');
+      setNewPassword('');
+      setMeMessage('');
+      setMeError('');
+      setEditingMemberId(null);
+      setMemberPassword('');
+      setTeamMessage('');
+      setTeamError('');
+      if (user.role !== 'LEADER') {
+        setActiveTab('me');
+      }
+    }
+  }, [open, user.telegramUsername, user.role]);
 
   function startEditMember(m: MemberItem) {
     setEditingMemberId(m.id);
@@ -116,10 +133,19 @@ export function ProfileTeamSheet({
   }
 
   async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    onClose();
-    router.push('/login');
-    router.refresh();
+    setMeError('');
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!res.ok) {
+        setMeError('Không thể đăng xuất lúc này.');
+        return;
+      }
+      onClose();
+      router.push('/login');
+      router.refresh();
+    } catch {
+      setMeError('Lỗi kết nối khi đăng xuất.');
+    }
   }
 
   return (
@@ -183,6 +209,7 @@ export function ProfileTeamSheet({
                 <input
                   type="password"
                   autoComplete="current-password"
+                  aria-label="Mật khẩu hiện tại"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="Mật khẩu hiện tại"
@@ -191,6 +218,7 @@ export function ProfileTeamSheet({
                 <input
                   type="password"
                   autoComplete="new-password"
+                  aria-label="Mật khẩu mới"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
@@ -264,6 +292,7 @@ export function ProfileTeamSheet({
                   <input
                     type="text"
                     required
+                    aria-label="Tên thành viên"
                     value={memberName}
                     onChange={(e) => setMemberName(e.target.value)}
                     placeholder="Tên thành viên"
@@ -272,6 +301,7 @@ export function ProfileTeamSheet({
                   <input
                     type="email"
                     required
+                    aria-label="Email thành viên"
                     value={memberEmail}
                     onChange={(e) => setMemberEmail(e.target.value)}
                     placeholder="Email đăng nhập"
@@ -279,6 +309,7 @@ export function ProfileTeamSheet({
                   />
                   <input
                     type="text"
+                    aria-label="Username Telegram thành viên"
                     value={memberTelegram}
                     onChange={(e) => setMemberTelegram(e.target.value)}
                     placeholder="Telegram username (vd: minh_sale)"
@@ -286,6 +317,8 @@ export function ProfileTeamSheet({
                   />
                   <input
                     type="password"
+                    autoComplete="new-password"
+                    aria-label="Mật khẩu mới của thành viên"
                     value={memberPassword}
                     onChange={(e) => setMemberPassword(e.target.value)}
                     placeholder="Đặt lại mật khẩu mới (để trống nếu giữ nguyên)"

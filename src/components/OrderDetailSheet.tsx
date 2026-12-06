@@ -35,7 +35,9 @@ export function OrderDetailSheet({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [quantityText, setQuantityText] = useState('1');
   const [totalAmount, setTotalAmount] = useState(15000);
+  const [totalAmountText, setTotalAmountText] = useState('15000');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [status, setStatus] = useState<OrderStatus>('PENDING');
   const [note, setNote] = useState('');
@@ -51,7 +53,9 @@ export function OrderDetailSheet({
       setDeliveryAddress(order.deliveryAddress ?? '');
       setScheduledAt(order.scheduledAt ? toVnDateTimeLocalInput(new Date(order.scheduledAt)) : '');
       setQuantity(order.quantity);
+      setQuantityText(String(order.quantity));
       setTotalAmount(order.totalAmount);
+      setTotalAmountText(String(order.totalAmount));
       setPaymentMethod(order.paymentMethod);
       setStatus(order.status);
       setNote(order.note ?? '');
@@ -60,11 +64,7 @@ export function OrderDetailSheet({
     }
   }, [order]);
 
-  if (!order) {
-    return null;
-  }
-
-  const editable = canModifyOrder(currentUser, order);
+  const editable = order ? canModifyOrder(currentUser, order) : false;
   const deletable = canDeleteOrder(currentUser);
 
   async function handleSave(e: FormEvent) {
@@ -129,7 +129,9 @@ export function OrderDetailSheet({
 
   return (
     <BottomSheet open={Boolean(order)} title="Chi tiết đơn hàng" onClose={onClose}>
-      <div className="mb-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
+      {order ? (
+        <>
+          <div className="mb-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
         <p>
           Phụ trách: <strong className="text-slate-900">{order.assignee.name}</strong> · Tạo lúc:{' '}
           {formatVnDateTime(new Date(order.createdAt))}
@@ -243,14 +245,25 @@ export function OrderDetailSheet({
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Số lượng</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               disabled={!editable}
-              min={1}
-              value={quantity}
+              value={quantityText}
               onChange={(e) => {
-                const next = Math.max(1, Math.floor(Number(e.target.value) || 1));
-                setQuantity(next);
-                setTotalAmount(calculateOrderTotal(next));
+                const digits = e.target.value.replace(/\D/g, '');
+                setQuantityText(digits);
+                if (digits) {
+                  const next = Math.max(1, Math.min(100000, Number(digits)));
+                  setQuantity(next);
+                  const nextTotal = calculateOrderTotal(next);
+                  setTotalAmount(nextTotal);
+                  setTotalAmountText(String(nextTotal));
+                }
+              }}
+              onBlur={() => {
+                const safeQty = quantityText ? Math.max(1, Math.min(100000, Number(quantityText))) : 1;
+                setQuantity(safeQty);
+                setQuantityText(String(safeQty));
               }}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm font-bold disabled:bg-slate-100"
             />
@@ -260,11 +273,24 @@ export function OrderDetailSheet({
               Tổng tiền ({formatVnd(totalAmount)})
             </label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               disabled={!editable}
-              min={0}
-              value={totalAmount}
-              onChange={(e) => setTotalAmount(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+              value={totalAmountText}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setTotalAmountText(digits);
+                if (digits) {
+                  setTotalAmount(Math.min(2_147_483_647, Number(digits)));
+                }
+              }}
+              onBlur={() => {
+                const safeTotal = totalAmountText
+                  ? Math.min(2_147_483_647, Number(totalAmountText))
+                  : 0;
+                setTotalAmount(safeTotal);
+                setTotalAmountText(String(safeTotal));
+              }}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm font-bold text-emerald-700 disabled:bg-slate-100"
             />
           </div>
@@ -335,6 +361,8 @@ export function OrderDetailSheet({
           </button>
         ) : null}
       </form>
+        </>
+      ) : null}
     </BottomSheet>
   );
 }

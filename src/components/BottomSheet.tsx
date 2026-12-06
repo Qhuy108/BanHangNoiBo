@@ -14,6 +14,11 @@ export function BottomSheet({ open, title, onClose, children }: BottomSheetProps
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedOutsideRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -35,7 +40,7 @@ export function BottomSheet({ open, title, onClose, children }: BottomSheetProps
 
     const handleClose = () => {
       dialog.returnValue = '';
-      onClose();
+      onCloseRef.current();
     };
 
     dialog.addEventListener('close', handleClose);
@@ -70,7 +75,7 @@ export function BottomSheet({ open, title, onClose, children }: BottomSheetProps
       dialog.removeEventListener('pointerdown', handlePointerDown);
       dialog.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <dialog
@@ -92,7 +97,12 @@ export function BottomSheet({ open, title, onClose, children }: BottomSheetProps
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-      <div className="overflow-y-auto px-4 pt-4 pb-6">{children}</div>
+      <div
+        style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+        className="overflow-y-auto px-4 pt-4"
+      >
+        {children}
+      </div>
     </dialog>
   );
 }

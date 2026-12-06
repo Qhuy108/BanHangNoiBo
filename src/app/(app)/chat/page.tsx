@@ -10,7 +10,7 @@ export default function ChatPlaceholderPage() {
       </div>
       <h1 className="text-base font-bold text-slate-900">Trợ lý AI bán hàng</h1>
       <p className="mt-1.5 text-sm text-slate-600">
-        Tính năng trợ lý AI (`deploy.com`) sẽ được kích hoạt ở <strong>Giai đoạn 6</strong> sau khi
+        Tính năng trợ lý AI (deploy.com) sẽ được kích hoạt ở <strong>Giai đoạn 6</strong> sau khi
         nhóm đưa bản web chính lên Azure ổn định.
       </p>
     </div>
