@@ -1,10 +1,10 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BarChart3, Bot, CalendarClock, ClipboardList, ShoppingBag, UserCircle2 } from 'lucide-react';
 import type { MemberItem } from '@/lib/types';
+import { FloatingPillNav } from './lucian/FloatingPillNav';
+import { ToastProvider } from './lucian/ToastProvider';
 import { ProfileTeamSheet } from './ProfileTeamSheet';
 
 interface AppSessionContextValue {
@@ -22,12 +22,24 @@ export function useAppSession(): AppSessionContextValue {
   return ctx;
 }
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Hôm nay', icon: CalendarClock },
-  { href: '/orders', label: 'Đơn hàng', icon: ClipboardList },
-  { href: '/dashboard', label: 'Hiệu suất', icon: BarChart3 },
-  { href: '/chat', label: 'Trợ lý AI', icon: Bot },
-] as const;
+function getHeaderMeta(pathname: string): { title: string; subtitle: string } {
+  if (pathname.startsWith('/orders')) {
+    return { title: 'Danh sách đơn', subtitle: 'Tra cứu & lọc theo khách hàng' };
+  }
+  if (pathname.startsWith('/dashboard')) {
+    return { title: 'Hiệu suất nhóm', subtitle: 'Theo ngày giao thành công' };
+  }
+  if (pathname.startsWith('/chat')) {
+    return { title: 'Trợ lý AI', subtitle: 'Hỗ trợ tra cứu & chốt đơn' };
+  }
+  return { title: 'Cần giao hôm nay', subtitle: 'Lịch hẹn & thao tác nhanh' };
+}
+
+function getInitialChar(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  const last = parts[parts.length - 1] || name;
+  return (last[0] || 'U').toUpperCase();
+}
 
 interface AppShellProps {
   initialUser: MemberItem;
@@ -39,67 +51,48 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
   const pathname = usePathname();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
+  const header = getHeaderMeta(pathname);
 
   return (
-    <AppSessionContext.Provider value={{ user: initialUser, members: initialMembers }}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col bg-slate-50">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur">
-          <Link href="/" className="flex min-h-[44px] items-center gap-2 pr-1">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <span className="text-base font-bold text-slate-900">Bán Hàng Nội Bộ</span>
-          </Link>
+    <ToastProvider>
+      <AppSessionContext.Provider value={{ user: initialUser, members: initialMembers }}>
+        <div className="app-atmosphere mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
+          <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3">
+            <div className="min-w-0">
+              <h1 className="text-[22px] font-extrabold tracking-tight text-slate-900">
+                {header.title}
+              </h1>
+              <p className="text-xs font-medium text-slate-500">{header.subtitle}</p>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-800 hover:bg-slate-100"
-          >
-            <UserCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            <span className="max-w-[120px] truncate">{initialUser.name}</span>
-          </button>
-        </header>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              aria-label={`Tài khoản ${initialUser.name}`}
+              className="inline-flex h-11 min-w-[44px] items-center gap-2 rounded-full bg-white pr-3.5 pl-1.5 text-sm font-bold text-slate-900 shadow-[0_6px_18px_-10px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 transition active:scale-95"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-extrabold text-white">
+                {getInitialChar(initialUser.name)}
+              </span>
+              <span className="max-w-[96px] truncate">{initialUser.name}</span>
+            </button>
+          </header>
 
-        <main className="flex-1 px-3 pt-3 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] sm:px-4">
-          {children}
-        </main>
+          <main className="flex-1 px-4 pt-1 pb-[calc(10rem+env(safe-area-inset-bottom,0px))]">
+            {children}
+          </main>
 
-        <nav
-          aria-label="Điều hướng chính"
-          style={{ paddingBottom: 'max(0.4rem, env(safe-area-inset-bottom, 0px))' }}
-          className="fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-3xl flex-wrap border-t border-slate-200 bg-white/95 px-1 pt-1 backdrop-blur"
-        >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-xs font-semibold transition ${
-                  active ? 'text-emerald-700' : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <Icon
-                  className={`h-5 w-5 ${active ? 'text-emerald-600' : 'text-slate-400'}`}
-                  aria-hidden="true"
-                />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+          <FloatingPillNav />
 
-        <ProfileTeamSheet
-          open={profileOpen}
-          onClose={() => setProfileOpen(false)}
-          user={initialUser}
-          members={initialMembers}
-          onUpdated={() => router.refresh()}
-        />
-      </div>
-    </AppSessionContext.Provider>
+          <ProfileTeamSheet
+            open={profileOpen}
+            onClose={() => setProfileOpen(false)}
+            user={initialUser}
+            members={initialMembers}
+            onUpdated={() => router.refresh()}
+          />
+        </div>
+      </AppSessionContext.Provider>
+    </ToastProvider>
   );
 }

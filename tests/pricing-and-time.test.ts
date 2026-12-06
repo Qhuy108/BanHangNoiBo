@@ -3,6 +3,7 @@ import { calculateOrderTotal, formatVnd } from '@/lib/pricing';
 import {
   VN_OFFSET_MS,
   classifyDeliveryUrgency,
+  formatVnDateGroupLabel,
   formatVnDateTime,
   formatVnTime,
   getVnDateKey,
@@ -71,6 +72,10 @@ describe('Vietnam timezone (UTC+7) helpers', () => {
     expect(formatVnTime(utcDate)).toBe('14:30');
     expect(formatVnDateTime(utcDate)).toBe('14:30 06/12/2026');
     expect(toVnDateTimeLocalInput(utcDate)).toBe('2026-12-06T14:30');
+    const now = new Date('2026-12-06T08:00:00.000Z');
+    expect(formatVnDateGroupLabel(new Date('2026-12-06T01:00:00.000Z'), now)).toBe('Hôm nay');
+    expect(formatVnDateGroupLabel(new Date('2026-12-05T16:59:00.000Z'), now)).toBe('Hôm qua');
+    expect(formatVnDateGroupLabel(new Date('2026-12-04T10:00:00.000Z'), now)).toBe('04/12/2026');
   });
 
   it('classifies delivery urgency accurately', () => {

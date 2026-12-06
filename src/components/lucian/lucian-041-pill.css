@@ -1,0 +1,97 @@
+/* Lucian UX/UI Prompt #041 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#041 */
+/* Adapted into an iOS floating pill navigation bar matching the reference mockup */
+.u041p-wrap {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px max(0.65rem, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+.u041p-bar {
+  --x: 42px;
+  --w: 52px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 440px;
+  height: 66px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line), 0 20px 40px -18px var(--ux-shadow-strong);
+  pointer-events: auto;
+}
+
+.u041p-bub {
+  position: absolute;
+  left: var(--x);
+  top: 6px;
+  bottom: 6px;
+  width: var(--w);
+  margin-left: calc(var(--w) / -2);
+  border-radius: 999px;
+  background: var(--ux-ink);
+  box-shadow: 0 10px 22px -10px var(--ux-shadow-strong);
+  pointer-events: none;
+}
+
+.u041p-list {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.u041p-list > li {
+  flex: 1;
+  display: flex;
+}
+
+.u041p-link {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--ux-ink-3);
+  transition: color .3s var(--ux-ease);
+}
+
+.u041p-link:hover {
+  color: var(--ux-ink);
+}
+
+.u041p-link[aria-current="page"] {
+  color: var(--ux-surface);
+}
+
+.u041p-link svg {
+  width: 20px;
+  height: 20px;
+  transition: transform .45s var(--ux-spring);
+}
+
+.u041p-link[aria-current="page"] svg {
+  transform: scale(1.06);
+}
+
+.u041p-lab {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}

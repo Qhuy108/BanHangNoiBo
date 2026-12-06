@@ -82,7 +82,7 @@ export function BottomSheet({ open, title, onClose, children }: BottomSheetProps
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg rounded-t-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:inset-0 sm:m-auto sm:max-h-[85dvh] sm:rounded-2xl"
+      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg rounded-t-[28px] border border-slate-200/80 bg-white p-0 text-slate-900 shadow-2xl sm:inset-0 sm:m-auto sm:max-h-[85dvh] sm:rounded-[28px]"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
         <h1 id={titleId} className="text-base font-bold text-slate-900">

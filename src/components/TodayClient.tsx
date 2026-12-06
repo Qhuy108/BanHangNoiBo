@@ -6,13 +6,16 @@ import { classifyDeliveryUrgency } from '@/lib/time';
 import type { OrderItem } from '@/lib/types';
 import { AlertBanner } from './AlertBanner';
 import { useAppSession } from './AppShell';
+import { SlidingPillTabs } from './lucian/SlidingPillTabs';
+import { useToast } from './lucian/ToastProvider';
 import { OrderCard } from './OrderCard';
 import { OrderDetailSheet } from './OrderDetailSheet';
 import { OrderFormSheet } from './OrderFormSheet';
 
 export function TodayClient() {
   const { user, members } = useAppSession();
-  const [scopeMine, setScopeMine] = useState(false);
+  const { showToast } = useToast();
+  const [scopeMode, setScopeMode] = useState<'team' | 'mine'>('team');
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -29,7 +32,7 @@ export function TodayClient() {
     setError('');
     try {
       const params = new URLSearchParams({ scope: 'today' });
-      if (scopeMine) {
+      if (scopeMode === 'mine') {
         params.set('assigneeId', user.id);
       }
       const res = await fetch(`/api/orders?${params.toString()}`, {
@@ -52,7 +55,7 @@ export function TodayClient() {
         setLoading(false);
       }
     }
-  }, [scopeMine, user.id]);
+  }, [scopeMode, user.id]);
 
   useEffect(() => {
     setLoading(true);
@@ -91,6 +94,7 @@ export function TodayClient() {
         setError(data.error || 'Không thể cập nhật trạng thái.');
         return;
       }
+      showToast(`Đã giao đơn ${order.customerName}`);
       await loadOrders();
     } catch {
       setError('Lỗi kết nối máy chủ.');
@@ -100,34 +104,25 @@ export function TodayClient() {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-          <button
-            type="button"
-            onClick={() => setScopeMine(false)}
-            className={`min-h-[44px] rounded-lg px-3 text-sm font-bold transition ${
-              !scopeMine ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Cả nhóm
-          </button>
-          <button
-            type="button"
-            onClick={() => setScopeMine(true)}
-            className={`min-h-[44px] rounded-lg px-3 text-sm font-bold transition ${
-              scopeMine ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Của tôi
-          </button>
+    <div className="space-y-3.5">
+      <div className="flex items-center gap-2.5">
+        <div className="flex-1">
+          <SlidingPillTabs
+            ariaLabel="Chọn phạm vi lịch giao"
+            value={scopeMode}
+            onChange={setScopeMode}
+            options={[
+              { value: 'team', label: 'Cả nhóm' },
+              { value: 'mine', label: 'Của tôi' },
+            ]}
+          />
         </div>
 
         <button
           type="button"
           onClick={() => void loadOrders()}
           aria-label="Làm mới lịch giao"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-slate-800 shadow-[0_8px_20px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 transition active:scale-95"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
         </button>
@@ -136,18 +131,18 @@ export function TodayClient() {
       <AlertBanner overdueCount={overdueCount} upcomingCount={upcomingCount} />
 
       {error ? (
-        <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
+        <p role="alert" className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
           {error}
         </p>
       ) : null}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+        <div className="rounded-[24px] bg-white p-6 text-center text-sm text-slate-500 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
           Đang tải lịch giao hôm nay...
         </div>
       ) : orders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
-          <p className="font-semibold text-slate-800">Không còn đơn chờ giao hôm nay</p>
+        <div className="rounded-[24px] bg-white p-7 text-center shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
+          <p className="font-bold text-slate-900">Không còn đơn chờ giao hôm nay</p>
           <p className="mt-1 text-sm text-slate-500">
             Bấm nút &ldquo;+ Tạo đơn&rdquo; ở góc dưới để ghi đơn mới trong vài giây.
           </p>
@@ -171,8 +166,8 @@ export function TodayClient() {
       <button
         type="button"
         onClick={() => setCreateOpen(true)}
-        style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
-        className="fixed right-4 z-20 inline-flex min-h-[52px] items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg transition hover:bg-emerald-700 active:scale-95"
+        style={{ bottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
+        className="fixed right-4 z-20 inline-flex min-h-[50px] items-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white shadow-[0_14px_28px_-12px_rgba(15,23,42,0.6)] transition hover:bg-slate-800 active:scale-95"
       >
         <Plus className="h-5 w-5" aria-hidden="true" />
         Tạo đơn

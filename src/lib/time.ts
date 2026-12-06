@@ -135,6 +135,21 @@ export function toVnDateTimeLocalInput(date: Date): string {
   return `${year}-${month}-${day}T${hour}:${minute}`;
 }
 
+/** Trả về nhãn nhóm ngày tiếng Việt ('Hôm nay', 'Hôm qua', hoặc 'DD/MM/YYYY') theo UTC+7. */
+export function formatVnDateGroupLabel(date: Date, now: Date = new Date()): string {
+  const dateKey = getVnDateKey(date);
+  const todayKey = getVnDateKey(now);
+  if (dateKey === todayKey) {
+    return 'Hôm nay';
+  }
+  const yesterdayKey = getVnDateKey(new Date(now.getTime() - DAY_MS));
+  if (dateKey === yesterdayKey) {
+    return 'Hôm qua';
+  }
+  const [year, month, day] = dateKey.split('-');
+  return `${day}/${month}/${year}`;
+}
+
 /** Phân loại mức độ gấp của đơn PENDING dựa theo giờ hẹn giao. */
 export function classifyDeliveryUrgency(
   scheduledAt: Date | null,

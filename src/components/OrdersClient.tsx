@@ -1,12 +1,41 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Plus, Search } from 'lucide-react';
-import type { OrderItem } from '@/lib/types';
+import { Download, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { formatVnd } from '@/lib/pricing';
+import { formatVnDateGroupLabel, formatVnTime, getVnDateKey } from '@/lib/time';
+import {
+  CHANNEL_LABELS,
+  PAYMENT_LABELS,
+  STATUS_LABELS,
+  type OrderItem,
+} from '@/lib/types';
 import { useAppSession } from './AppShell';
-import { OrderCard } from './OrderCard';
+import { ChannelBadgeIcon } from './ChannelBadgeIcon';
+import { FilterDrawer, type OrderFilterValues } from './lucian/FilterDrawer';
 import { OrderDetailSheet } from './OrderDetailSheet';
 import { OrderFormSheet } from './OrderFormSheet';
+
+const EMPTY_FILTERS: OrderFilterValues = {
+  assigneeId: '',
+  paymentMethod: '',
+  status: '',
+  channel: '',
+  dateFrom: '',
+  dateTo: '',
+};
+
+function buildOrderQuery(q: string, f: OrderFilterValues): string {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  if (f.assigneeId) params.set('assigneeId', f.assigneeId);
+  if (f.paymentMethod) params.set('paymentMethod', f.paymentMethod);
+  if (f.status) params.set('status', f.status);
+  if (f.channel) params.set('channel', f.channel);
+  if (f.dateFrom) params.set('dateFrom', f.dateFrom);
+  if (f.dateTo) params.set('dateTo', f.dateTo);
+  return params.toString();
+}
 
 export function OrdersClient() {
   const { user, members } = useAppSession();
@@ -15,35 +44,27 @@ export function OrdersClient() {
   const [error, setError] = useState('');
 
   const [q, setQ] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('');
-  const [status, setStatus] = useState('');
-  const [channel, setChannel] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [appliedFilters, setAppliedFilters] = useState<OrderFilterValues>(EMPTY_FILTERS);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<OrderFilterValues>(EMPTY_FILTERS);
+  const [previewCount, setPreviewCount] = useState<number | null>(null);
+  const [loadingCount, setLoadingCount] = useState(false);
 
-  const [markingId, setMarkingId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const abortRef = useRef<AbortController | null>(null);
 
-  const queryString = useMemo(() => {
-    const params = new URLSearchParams();
-    if (q.trim()) params.set('q', q.trim());
-    if (assigneeId) params.set('assigneeId', assigneeId);
-    if (paymentMethod) params.set('paymentMethod', paymentMethod);
-    if (status) params.set('status', status);
-    if (channel) params.set('channel', channel);
-    if (dateFrom) params.set('dateFrom', dateFrom);
-    if (dateTo) params.set('dateTo', dateTo);
-    return params.toString();
-  }, [q, assigneeId, paymentMethod, status, channel, dateFrom, dateTo]);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+
+  const queryString = useMemo(
+    () => buildOrderQuery(q, appliedFilters),
+    [q, appliedFilters],
+  );
 
   const loadOrders = useCallback(async () => {
-    abortRef.current?.abort();
+    listAbortRef.current?.abort();
     const controller = new AbortController();
-    abortRef.current = controller;
+    listAbortRef.current = controller;
     setLoading(true);
     setError('');
     try {
@@ -56,7 +77,6 @@ export function OrdersClient() {
         return;
       }
       setOrders(data.orders ?? []);
-      setNowMs(Date.now());
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
@@ -73,50 +93,114 @@ export function OrdersClient() {
     }, 180);
     return () => {
       window.clearTimeout(timer);
-      abortRef.current?.abort();
+      listAbortRef.current?.abort();
     };
   }, [loadOrders]);
 
-  async function handleMarkDelivered(order: OrderItem) {
-    setMarkingId(order.id);
-    setError('');
-    try {
-      const res = await fetch(`/api/orders/${order.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'DELIVERED' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || 'Không thể cập nhật trạng thái.');
-        return;
+  // Đếm trực tiếp số đơn khớp khi đang mở ngăn lọc (#305)
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const draftQuery = buildOrderQuery(q, draftFilters);
+    const timer = window.setTimeout(async () => {
+      previewAbortRef.current?.abort();
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      setLoadingCount(true);
+      try {
+        const url = draftQuery ? `/api/orders?${draftQuery}` : '/api/orders';
+        const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+        setPreviewCount(Array.isArray(data.orders) ? data.orders.length : 0);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setPreviewCount(null);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingCount(false);
+        }
       }
-      await loadOrders();
-    } catch {
-      setError('Lỗi kết nối máy chủ.');
-    } finally {
-      setMarkingId(null);
-    }
-  }
+    }, 120);
 
-  function resetFilters() {
-    setQ('');
-    setAssigneeId('');
-    setPaymentMethod('');
-    setStatus('');
-    setChannel('');
-    setDateFrom('');
-    setDateTo('');
-  }
+    return () => {
+      window.clearTimeout(timer);
+      previewAbortRef.current?.abort();
+    };
+  }, [drawerOpen, q, draftFilters]);
+
+  const activeChips = useMemo(() => {
+    const list: Array<{ key: string; label: string; clear: () => void }> = [];
+    if (appliedFilters.assigneeId) {
+      const m = members.find((item) => item.id === appliedFilters.assigneeId);
+      list.push({
+        key: 'assigneeId',
+        label: m ? m.name : 'Thành viên',
+        clear: () => setAppliedFilters((prev) => ({ ...prev, assigneeId: '' })),
+      });
+    }
+    if (appliedFilters.paymentMethod) {
+      list.push({
+        key: 'paymentMethod',
+        label: PAYMENT_LABELS[appliedFilters.paymentMethod as keyof typeof PAYMENT_LABELS] ?? appliedFilters.paymentMethod,
+        clear: () => setAppliedFilters((prev) => ({ ...prev, paymentMethod: '' })),
+      });
+    }
+    if (appliedFilters.status) {
+      list.push({
+        key: 'status',
+        label: STATUS_LABELS[appliedFilters.status as keyof typeof STATUS_LABELS] ?? appliedFilters.status,
+        clear: () => setAppliedFilters((prev) => ({ ...prev, status: '' })),
+      });
+    }
+    if (appliedFilters.channel) {
+      list.push({
+        key: 'channel',
+        label: CHANNEL_LABELS[appliedFilters.channel as keyof typeof CHANNEL_LABELS] ?? appliedFilters.channel,
+        clear: () => setAppliedFilters((prev) => ({ ...prev, channel: '' })),
+      });
+    }
+    if (appliedFilters.dateFrom || appliedFilters.dateTo) {
+      list.push({
+        key: 'dateRange',
+        label: `${appliedFilters.dateFrom || '...'} → ${appliedFilters.dateTo || '...'}`,
+        clear: () => setAppliedFilters((prev) => ({ ...prev, dateFrom: '', dateTo: '' })),
+      });
+    }
+    return list;
+  }, [appliedFilters, members]);
+
+  const groupedOrders = useMemo(() => {
+    const now = new Date();
+    const groups: Array<{ dateKey: string; label: string; items: OrderItem[] }> = [];
+    const map = new Map<string, { dateKey: string; label: string; items: OrderItem[] }>();
+
+    for (const order of orders) {
+      const created = new Date(order.createdAt);
+      const dateKey = getVnDateKey(created);
+      let group = map.get(dateKey);
+      if (!group) {
+        group = {
+          dateKey,
+          label: formatVnDateGroupLabel(created, now),
+          items: [],
+        };
+        map.set(dateKey, group);
+        groups.push(group);
+      }
+      group.items.push(order);
+    }
+    return groups;
+  }, [orders]);
 
   const exportUrl = queryString ? `/api/export/orders?${queryString}` : '/api/export/orders';
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
+      {/* Thanh tìm kiếm viên thuốc trắng + nút tròn đen mở bộ lọc giống ảnh mẫu */}
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-slate-400"
             aria-hidden="true"
           />
           <input
@@ -124,129 +208,138 @@ export function OrdersClient() {
             enterKeyHint="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm tên, SĐT, địa chỉ..."
+            placeholder="Tìm tên khách, SĐT, địa chỉ..."
             aria-label="Tìm kiếm đơn hàng"
-            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pr-3 pl-9 text-sm outline-none focus:border-emerald-600"
+            className="min-h-[48px] w-full rounded-full bg-white pr-4 pl-10 text-sm font-medium text-slate-900 shadow-[0_8px_20px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 outline-none focus:ring-2 focus:ring-slate-900"
           />
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDraftFilters(appliedFilters);
+            setPreviewCount(orders.length);
+            setDrawerOpen(true);
+          }}
+          aria-label="Mở bộ lọc đơn hàng"
+          className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white shadow-[0_10px_22px_-12px_rgba(15,23,42,0.55)] transition active:scale-95"
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+          {activeChips.length > 0 ? (
+            <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#4F6EF7] px-1 text-[10px] font-extrabold text-white ring-2 ring-[#F5F7FB]">
+              {activeChips.length}
+            </span>
+          ) : null}
+        </button>
+
         <a
           href={exportUrl}
           aria-label="Xuất CSV theo bộ lọc"
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          title="Xuất CSV"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-slate-800 shadow-[0_8px_20px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 transition hover:bg-slate-50 active:scale-95"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          CSV
         </a>
       </div>
 
-      {/* Bộ lọc gọn cho Mobile */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <select
-          aria-label="Lọc theo thành viên"
-          value={assigneeId}
-          onChange={(e) => setAssigneeId(e.target.value)}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800"
-        >
-          <option value="">Tất cả thành viên</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
+      {/* Chip bộ lọc đang áp dụng (#305) */}
+      {activeChips.length > 0 ? (
+        <div className="ux u305-ac">
+          {activeChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              aria-label={`${chip.label} — gỡ lọc`}
+              onClick={chip.clear}
+            >
+              <span>{chip.label}</span>
+              <svg viewBox="0 0 9 9" aria-hidden="true">
+                <path
+                  d="M1.5 1.5l6 6M7.5 1.5l-6 6"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
           ))}
-        </select>
+        </div>
+      ) : null}
 
-        <select
-          aria-label="Lọc theo thanh toán"
-          value={paymentMethod}
-          onChange={(e) => setPaymentMethod(e.target.value)}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800"
-        >
-          <option value="">Mọi thanh toán</option>
-          <option value="TRANSFER">Đã chuyển khoản</option>
-          <option value="COD">Thu COD</option>
-        </select>
-
-        <select
-          aria-label="Lọc theo trạng thái"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800"
-        >
-          <option value="">Mọi trạng thái</option>
-          <option value="PENDING">Chưa giao</option>
-          <option value="DELIVERED">Đã giao</option>
-          <option value="CANCELLED">Đã hủy</option>
-        </select>
-
-        <select
-          aria-label="Lọc theo kênh bán"
-          value={channel}
-          onChange={(e) => setChannel(e.target.value)}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800"
-        >
-          <option value="">Tất cả kênh</option>
-          <option value="FACEBOOK">Facebook</option>
-          <option value="TIKTOK">TikTok</option>
-          <option value="ZALO">Zalo</option>
-          <option value="DIRECT">Chào trực tiếp</option>
-        </select>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="date"
-          aria-label="Từ ngày"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
-        />
-        <span className="text-xs text-slate-400">→</span>
-        <input
-          type="date"
-          aria-label="Đến ngày"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
-        />
-        {q || assigneeId || paymentMethod || status || channel || dateFrom || dateTo ? (
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-slate-100 px-3 text-xs font-semibold text-slate-700"
-          >
-            Xóa lọc
-          </button>
-        ) : null}
-      </div>
-
-      <p className="text-xs font-medium text-slate-500">Tìm thấy {orders.length} đơn hàng</p>
+      <p className="px-1 text-xs font-semibold text-slate-500">
+        {orders.length} đơn hàng
+      </p>
 
       {error ? (
-        <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        <p role="alert" className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
           {error}
         </p>
       ) : null}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+        <div className="rounded-[24px] bg-white p-6 text-center text-sm text-slate-500 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
           Đang tải danh sách đơn...
         </div>
-      ) : orders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+      ) : groupedOrders.length === 0 ? (
+        <div className="rounded-[24px] bg-white p-6 text-center text-sm text-slate-500 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
           Không có đơn hàng nào khớp bộ lọc.
         </div>
       ) : (
-        <div className="space-y-3">
-          {orders.map((order) => (
-            <OrderCard
-              key={order.id}
-              order={order}
-              currentUser={user}
-              nowMs={nowMs}
-              markingId={markingId}
-              onMarkDelivered={handleMarkDelivered}
-              onSelect={setSelectedOrder}
-            />
+        <div className="space-y-4">
+          {groupedOrders.map((group) => (
+            <section
+              key={group.dateKey}
+              className="overflow-hidden rounded-[24px] bg-white shadow-[0_12px_30px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5"
+            >
+              <h2 className="px-4 pt-3.5 pb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
+                {group.label}
+              </h2>
+
+              <ul className="divide-y divide-slate-100">
+                {group.items.map((order) => {
+                  const statusColor =
+                    order.status === 'DELIVERED'
+                      ? 'text-emerald-600'
+                      : order.status === 'CANCELLED'
+                        ? 'text-rose-600'
+                        : 'text-orange-600';
+
+                  return (
+                    <li key={order.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        className="flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50/80 active:bg-slate-100/70"
+                      >
+                        <ChannelBadgeIcon channel={order.channel} />
+
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[15px] font-bold text-slate-900">
+                            {order.customerName}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {order.quantity} món · {formatVnTime(new Date(order.createdAt))} ·{' '}
+                            <span className="font-medium text-slate-700">{order.assignee.name}</span>
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <p className={`text-xs font-bold ${statusColor}`}>
+                            {STATUS_LABELS[order.status]}
+                          </p>
+                          <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                            {formatVnd(order.totalAmount)}
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-400">
+                            {PAYMENT_LABELS[order.paymentMethod]}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
         </div>
       )}
@@ -254,12 +347,27 @@ export function OrdersClient() {
       <button
         type="button"
         onClick={() => setCreateOpen(true)}
-        style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
-        className="fixed right-4 z-20 inline-flex min-h-[52px] items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white shadow-lg transition hover:bg-emerald-700 active:scale-95"
+        style={{ bottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
+        className="fixed right-4 z-20 inline-flex min-h-[50px] items-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white shadow-[0_14px_28px_-12px_rgba(15,23,42,0.6)] transition hover:bg-slate-800 active:scale-95"
       >
         <Plus className="h-5 w-5" aria-hidden="true" />
         Tạo đơn
       </button>
+
+      <FilterDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        draft={draftFilters}
+        members={members}
+        previewCount={previewCount}
+        loadingCount={loadingCount}
+        onDraftChange={(patch) => setDraftFilters((prev) => ({ ...prev, ...patch }))}
+        onReset={() => setDraftFilters(EMPTY_FILTERS)}
+        onApply={() => {
+          setAppliedFilters(draftFilters);
+          setDrawerOpen(false);
+        }}
+      />
 
       <OrderFormSheet
         open={createOpen}
