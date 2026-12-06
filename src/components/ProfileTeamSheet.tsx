@@ -264,14 +264,14 @@ export function ProfileTeamSheet({
           {members.map((m) => (
             <div key={m.id} className="rounded-2xl bg-[#F5F7FB] p-3.5 ring-1 ring-slate-900/5">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold text-slate-900">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-slate-900">
                     {m.name}{' '}
                     <span className="text-xs font-medium text-slate-500">
                       ({m.role === 'LEADER' ? 'Trưởng nhóm' : 'Thành viên'})
                     </span>
                   </p>
-                  <p className="text-xs text-slate-500">{m.email}</p>
+                  <p className="truncate text-xs text-slate-500">{m.email}</p>
                   {m.telegramUsername ? (
                     <p className="text-xs font-medium text-indigo-600">@{m.telegramUsername}</p>
                   ) : null}

@@ -99,8 +99,17 @@ export function OrdersClient() {
 
   // Đếm trực tiếp số đơn khớp khi đang mở ngăn lọc (#305)
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!drawerOpen) {
+      setLoadingCount(false);
+      return;
+    }
     const draftQuery = buildOrderQuery(q, draftFilters);
+    if (draftQuery === queryString) {
+      setPreviewCount(orders.length);
+      setLoadingCount(false);
+      return;
+    }
+
     const timer = window.setTimeout(async () => {
       previewAbortRef.current?.abort();
       const controller = new AbortController();
@@ -109,9 +118,14 @@ export function OrdersClient() {
       try {
         const url = draftQuery ? `/api/orders?${draftQuery}` : '/api/orders';
         const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
-        const data = await res.json().catch(() => ({}));
         if (controller.signal.aborted) return;
-        setPreviewCount(Array.isArray(data.orders) ? data.orders.length : 0);
+        if (!res.ok) {
+          setPreviewCount(null);
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        setPreviewCount(Array.isArray(data?.orders) ? data.orders.length : null);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setPreviewCount(null);
@@ -125,8 +139,9 @@ export function OrdersClient() {
     return () => {
       window.clearTimeout(timer);
       previewAbortRef.current?.abort();
+      setLoadingCount(false);
     };
-  }, [drawerOpen, q, draftFilters]);
+  }, [drawerOpen, q, draftFilters, queryString, orders.length]);
 
   const activeChips = useMemo(() => {
     const list: Array<{ key: string; label: string; clear: () => void }> = [];

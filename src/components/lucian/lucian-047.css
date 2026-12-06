@@ -29,6 +29,11 @@
   background: var(--ux-surface);
   box-shadow: 0 4px 12px -6px var(--ux-shadow-strong), 0 0 0 1px var(--ux-line);
   pointer-events: none;
+  transition: opacity .2s var(--ux-ease);
+}
+
+.u047-knob.is-hidden {
+  opacity: 0;
 }
 
 .u047-seg.go-r .u047-knob {

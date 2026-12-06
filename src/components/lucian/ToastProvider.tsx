@@ -52,8 +52,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (message: string) => {
       const id = nextIdRef.current++;
       setToasts((prev) => {
-        const trimmed = prev.length >= MAX_TOASTS ? prev.slice(prev.length - MAX_TOASTS + 1) : prev;
-        return [...trimmed, { id, message }];
+        if (prev.length >= MAX_TOASTS) {
+          const dropped = prev.slice(0, prev.length - MAX_TOASTS + 1);
+          for (const d of dropped) {
+            const t = timersRef.current.get(d.id);
+            if (t !== undefined) {
+              window.clearTimeout(t);
+              timersRef.current.delete(d.id);
+            }
+          }
+          return [...prev.slice(prev.length - MAX_TOASTS + 1), { id, message }];
+        }
+        return [...prev, { id, message }];
       });
       const timer = window.setTimeout(() => dismiss(id), TOAST_LIFE_MS);
       timersRef.current.set(id, timer);
@@ -72,15 +82,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      {toasts.length > 0 ? (
-        <div className="ux u435-host" aria-live="polite">
+      <div className="ux u435-host" aria-live="polite" aria-atomic="true">
+        {toasts.length > 0 ? (
           <section className="u435-rg" aria-label="Thông báo">
             {toasts.map((toast, idx) => {
               const stackIndex = toasts.length - 1 - idx;
               return (
                 <div
                   key={toast.id}
-                  role="status"
                   style={
                     {
                       '--y': `${-stackIndex * 10}px`,
@@ -115,8 +124,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               );
             })}
           </section>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </ToastContext.Provider>
   );
 }

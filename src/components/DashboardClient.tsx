@@ -115,7 +115,7 @@ export function DashboardClient() {
       {/* Period segmented control + Doanh thu chạy đếm mượt (#047) */}
       <PeriodSegmentedControl
         options={PERIOD_OPTIONS}
-        value={preset === 'custom' ? 'all' : preset}
+        value={preset === 'custom' ? null : preset}
         onChange={selectPreset}
         revenue={data?.totals.totalRevenue ?? 0}
         subtitle={PERIOD_SUBTITLES[preset]}
@@ -123,7 +123,7 @@ export function DashboardClient() {
       />
 
       {/* Bộ lọc ngày tùy chọn */}
-      <div className="flex items-center gap-2 rounded-[20px] bg-white p-2.5 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-[20px] bg-white p-2.5 shadow-[0_8px_20px_-16px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
         <input
           type="date"
           aria-label="Từ ngày giao"
@@ -132,7 +132,7 @@ export function DashboardClient() {
             setPreset('custom');
             setDateFrom(e.target.value);
           }}
-          className="min-h-[44px] flex-1 rounded-xl bg-[#F5F7FB] px-3 text-xs font-semibold text-slate-800"
+          className="min-h-[44px] w-full min-w-0 rounded-xl bg-[#F5F7FB] px-3 text-xs font-semibold text-slate-800"
         />
         <span className="text-xs font-bold text-slate-400">→</span>
         <input
@@ -143,7 +143,7 @@ export function DashboardClient() {
             setPreset('custom');
             setDateTo(e.target.value);
           }}
-          className="min-h-[44px] flex-1 rounded-xl bg-[#F5F7FB] px-3 text-xs font-semibold text-slate-800"
+          className="min-h-[44px] w-full min-w-0 rounded-xl bg-[#F5F7FB] px-3 text-xs font-semibold text-slate-800"
         />
       </div>
 

@@ -45,6 +45,7 @@ export function OrderDetailSheet({
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (order) {
@@ -106,7 +107,7 @@ export function OrderDetailSheet({
 
   async function handleDelete() {
     if (!order || !deletable) return;
-    setSaving(true);
+    setDeleting(true);
     setError('');
     try {
       const res = await fetch(`/api/orders/${order.id}`, { method: 'DELETE' });
@@ -121,7 +122,7 @@ export function OrderDetailSheet({
     } catch {
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      setSaving(false);
+      setDeleting(false);
     }
   }
 
@@ -338,7 +339,7 @@ export function OrderDetailSheet({
             {editable ? (
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || deleting}
                 className="min-h-[50px] w-full rounded-full bg-slate-900 px-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] disabled:opacity-60"
               >
                 {saving ? 'Đang lưu...' : 'Lưu cập nhật'}
@@ -348,7 +349,9 @@ export function OrderDetailSheet({
             {deletable ? (
               <div className="pt-1">
                 <HoldToDeleteButton
+                  key={order.id}
                   disabled={saving}
+                  busy={deleting}
                   onConfirmDelete={handleDelete}
                   label="Nhấn giữ 1.2s để xóa vĩnh viễn"
                 />

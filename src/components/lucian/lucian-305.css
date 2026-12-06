@@ -9,8 +9,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 10px 0 12px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
   border: 0;
   border-radius: 999px;
   background: var(--ux-ink);
@@ -59,16 +59,20 @@
   max-width: 520px;
   max-height: 88dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  visibility: hidden;
   padding: 12px 16px calc(1.25rem + env(safe-area-inset-bottom, 0px));
   border-radius: 28px 28px 0 0;
   background: var(--ux-surface);
   box-shadow: 0 -16px 40px -18px rgba(15, 23, 42, 0.35);
   transform: translateY(105%);
-  transition: transform .45s cubic-bezier(.3, 1.1, .4, 1);
+  transition: transform .45s cubic-bezier(.3, 1.1, .4, 1), visibility 0s linear .45s;
 }
 
 .u305-sh.is-open {
+  visibility: visible;
   transform: none;
+  transition: transform .45s cubic-bezier(.3, 1.1, .4, 1), visibility 0s;
 }
 
 .u305-gr {
@@ -89,8 +93,8 @@
 }
 
 .u305-rs {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
   background: var(--ux-surface-2);
@@ -115,7 +119,7 @@
 .u305-sw {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 0;
   border-radius: 999px;

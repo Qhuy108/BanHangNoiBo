@@ -113,11 +113,11 @@
 
 .u435-x {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   background: none;

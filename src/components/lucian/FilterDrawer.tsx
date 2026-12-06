@@ -1,7 +1,7 @@
 /* Lucian UX/UI Prompt #305 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#305 */
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MemberItem } from '@/lib/types';
 import './lucian-305.css';
 
@@ -37,16 +37,68 @@ export function FilterDrawer({
   onReset,
   onApply,
 }: FilterDrawerProps) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    sheet.inert = !open;
+  }, [open]);
+
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!open || !sheet) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const getFocusables = () =>
+      Array.from(
+        sheet.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+
+    const first = getFocusables()[0] ?? sheet;
+    first.focus({ preventScroll: true });
+
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = getFocusables();
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const firstEl = items[0];
+      const lastEl = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === firstEl) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && document.activeElement === lastEl) {
+        e.preventDefault();
+        firstEl.focus();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (previousFocusRef.current && previousFocusRef.current.isConnected) {
+        previousFocusRef.current.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
 
   const count = previewCount ?? 0;
 
@@ -59,10 +111,12 @@ export function FilterDrawer({
       />
 
       <div
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label="Lọc danh sách đơn hàng"
         aria-hidden={!open}
+        tabIndex={-1}
         className={`u305-sh ${open ? 'is-open' : ''}`}
       >
         <div className="u305-gr" aria-hidden="true" />
@@ -173,13 +227,13 @@ export function FilterDrawer({
         </div>
 
         <h5 className="u305-h">Khoảng ngày tạo đơn</h5>
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
           <input
             type="date"
             aria-label="Từ ngày"
             value={draft.dateFrom}
             onChange={(e) => onDraftChange({ dateFrom: e.target.value })}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800"
+            className="min-h-[44px] w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800"
           />
           <span className="text-xs text-slate-400">→</span>
           <input
@@ -187,7 +241,7 @@ export function FilterDrawer({
             aria-label="Đến ngày"
             value={draft.dateTo}
             onChange={(e) => onDraftChange({ dateTo: e.target.value })}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800"
+            className="min-h-[44px] w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800"
           />
         </div>
 
@@ -199,6 +253,8 @@ export function FilterDrawer({
         >
           {loadingCount ? (
             'Đang đếm đơn...'
+          ) : previewCount === null ? (
+            'Áp dụng bộ lọc'
           ) : count > 0 ? (
             <>
               Hiện <b key={count} className="is-roll">{count}</b> đơn hàng

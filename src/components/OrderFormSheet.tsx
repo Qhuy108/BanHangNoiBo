@@ -217,7 +217,7 @@ export function OrderFormSheet({
               </button>
             </div>
 
-            <div className="flex-1 text-right">
+            <div className="min-w-0 flex-1 text-right">
               <label htmlFor="order-total" className="block text-[11px] font-semibold text-slate-500">
                 Tổng tiền (gợi ý {formatVnd(calculateOrderTotal(quantity))})
               </label>

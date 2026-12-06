@@ -56,10 +56,17 @@ export function SlidingPillTabs<T extends string>({
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || typeof ResizeObserver === 'undefined') return;
+    if (!root || typeof ResizeObserver === 'undefined') {
+      return () => {
+        firstMeasureRef.current = true;
+      };
+    }
     const observer = new ResizeObserver(() => syncPill(false));
     observer.observe(root);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      firstMeasureRef.current = true;
+    };
   }, [syncPill]);
 
   return (

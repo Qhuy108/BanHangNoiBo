@@ -21,6 +21,8 @@ export function ChannelBadgeIcon({ channel }: { channel: SalesChannel }) {
 
   return (
     <span
+      role="img"
+      aria-label={style.label}
       title={style.label}
       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${style.bg} ${style.fg}`}
     >

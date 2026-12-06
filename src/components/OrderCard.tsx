@@ -15,7 +15,7 @@ import { ChannelBadgeIcon } from './ChannelBadgeIcon';
 
 function sanitizeTelHref(phone: string | null): string | null {
   if (!phone) return null;
-  const cleaned = phone.trim().replace(/[^\d+]/g, '');
+  const cleaned = phone.trim().replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
   if (!/\d{3,}/.test(cleaned)) return null;
   return `tel:${cleaned}`;
 }

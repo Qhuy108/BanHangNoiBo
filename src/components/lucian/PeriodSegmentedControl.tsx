@@ -12,7 +12,7 @@ export interface PeriodOption<T extends string> {
 
 interface PeriodSegmentedControlProps<T extends string> {
   options: ReadonlyArray<PeriodOption<T>>;
-  value: T;
+  value: T | null;
   onChange: (next: T) => void;
   revenue: number;
   subtitle: string;
@@ -35,15 +35,12 @@ export function PeriodSegmentedControl<T extends string>({
   const rafRef = useRef(0);
   const [displayRevenue, setDisplayRevenue] = useState(revenue);
 
-  const activeIdx = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  );
+  const activeIdx = value === null ? -1 : options.findIndex((o) => o.value === value);
 
   const placeKnob = useCallback((idx: number, dir: number) => {
     const seg = segRef.current;
     const knob = knobRef.current;
-    const opt = optRefs.current[idx];
+    const opt = idx >= 0 ? optRefs.current[idx] : null;
     if (!seg || !knob || !opt) return;
 
     seg.classList.toggle('go-r', dir > 0);
@@ -54,7 +51,14 @@ export function PeriodSegmentedControl<T extends string>({
 
   useEffect(() => {
     const prevIdx = prevIdxRef.current;
-    const dir = prevIdx === null ? 0 : activeIdx > prevIdx ? 1 : activeIdx < prevIdx ? -1 : 0;
+    const dir =
+      prevIdx === null || prevIdx < 0 || activeIdx < 0
+        ? 0
+        : activeIdx > prevIdx
+          ? 1
+          : activeIdx < prevIdx
+            ? -1
+            : 0;
     prevIdxRef.current = activeIdx;
     placeKnob(activeIdx, dir);
   }, [activeIdx, placeKnob]);
@@ -115,9 +119,14 @@ export function PeriodSegmentedControl<T extends string>({
   return (
     <div className="ux u047-card">
       <div ref={segRef} className="u047-seg" role="radiogroup" aria-label="Khoảng thời gian thống kê">
-        <span ref={knobRef} className="u047-knob" aria-hidden="true" />
+        <span
+          ref={knobRef}
+          className={`u047-knob ${activeIdx < 0 ? 'is-hidden' : ''}`}
+          aria-hidden="true"
+        />
         {options.map((opt, idx) => {
           const checked = opt.value === value;
+          const isFocusable = checked || (activeIdx < 0 && idx === 0);
           return (
             <button
               key={opt.value}
@@ -127,7 +136,7 @@ export function PeriodSegmentedControl<T extends string>({
               type="button"
               role="radio"
               aria-checked={checked}
-              tabIndex={checked ? 0 : -1}
+              tabIndex={isFocusable ? 0 : -1}
               onClick={() => onChange(opt.value)}
               onKeyDown={(e) => {
                 const d =
