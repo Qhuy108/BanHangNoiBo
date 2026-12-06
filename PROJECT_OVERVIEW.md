@@ -32,3 +32,7 @@ Website **Mobile-first** phục vụ nhóm 4 thành viên bán **1 sản phẩm 
   - Khắc phục các phát hiện của `quality-critic` (reset stale state & `new-password` autofill ở `ProfileTeamSheet`, tăng khoảng trống cuộn tránh nút `+ Tạo đơn` che nút `Đã giao`, safe-area padding ở `BottomSheet`, `AbortController` chống race condition fetch, giữ state chuỗi cho ô số lượng/tổng tiền khi nhập trên mobile).
   - Nâng cấp giao diện theo ảnh mẫu (iOS Soft Periwinkle & Crisp White) + tích hợp 6 mẫu motion từ `lucian-uxui` (`#039`, `#041`, `#047`, `#435`, `#305`, `#003`); khắc phục toàn bộ phát hiện Critical/High/Medium của `quality-critic` (focus trap & `inert` cho `FilterDrawer`, kẹp `dt` & dừng hold khi ẩn tab cho `HoldToDeleteButton`, vùng chạm >= 44px, `custom` state trên `PeriodSegmentedControl`, chống tràn ngang 375px).
   - Xác minh **29/29 tests**, `tsc --noEmit` và `npm run build` pass 100%.
+- **Giai đoạn 4 — Task 7 (Docker Production, GHCR CI & Azure Guide):**
+  - Tạo multi-stage `Dockerfile` (Node 24 Alpine, cài `openssl`, Prisma `6.19.3` migrate offline, non-root `nextjs`), `docker-entrypoint.sh` (LF), `prisma/bootstrap-seed.mjs` (chỉ seed khi DB trống), cập nhật `COOKIE_SECURE` trong `src/lib/auth-server.ts` và `docker-compose.yml` full-stack.
+  - Kiểm thử chạy thật `docker compose up --build -d`: migration, bootstrap check, `GET /api/health` (`200`), `POST /api/auth/login` (`200`), `GET /api/auth/me` (`200`) đều pass.
+  - Tạo `.github/workflows/ci-docker.yml` (test + build + đẩy GHCR) và tài liệu `docs/AZURE_DEPLOY.md` cho gói Azure for Students.

@@ -39,11 +39,21 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   return dbUser;
 }
 
+function isCookieSecure(): boolean {
+  if (process.env.COOKIE_SECURE === 'false') {
+    return false;
+  }
+  if (process.env.COOKIE_SECURE === 'true') {
+    return true;
+  }
+  return process.env.NODE_ENV === 'production';
+}
+
 export function setSessionCookie(response: NextResponse, token: string): void {
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isCookieSecure(),
     maxAge: SESSION_MAX_AGE_SECONDS,
     path: '/',
   });
@@ -53,7 +63,7 @@ export function clearSessionCookie(response: NextResponse): void {
   response.cookies.set(SESSION_COOKIE_NAME, '', {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isCookieSecure(),
     maxAge: 0,
     path: '/',
   });

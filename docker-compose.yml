@@ -17,5 +17,24 @@ services:
       timeout: 5s
       retries: 5
 
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sales_internal_app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@db:5432/sales_internal"
+      JWT_SECRET: "${JWT_SECRET:-dev-local-jwt-secret-change-in-production-32chars}"
+      AUTO_SEED_IF_EMPTY: "true"
+      SEED_DEFAULT_PASSWORD: "${SEED_DEFAULT_PASSWORD:-ChangeMe123!}"
+      COOKIE_SECURE: "false"
+      ENABLE_IN_PROCESS_CRON: "false"
+
 volumes:
   pgdata:
