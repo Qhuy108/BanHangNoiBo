@@ -283,11 +283,11 @@ export function validateUpdateOrderInput(
     updateData.scheduledAt !== undefined ? updateData.scheduledAt : existing.scheduledAt;
 
   if (effectiveStatus === 'PENDING' && effectiveChannel !== 'DIRECT') {
-    if (body.deliveryAddress !== undefined && !effectiveAddress) {
-      throw new OrderValidationError('Đơn chờ giao không được xóa trống địa điểm hẹn.');
+    if (!effectiveAddress) {
+      throw new OrderValidationError('Đơn chờ giao phải có địa điểm hẹn giao.');
     }
-    if (body.scheduledAt !== undefined && !effectiveScheduledAt) {
-      throw new OrderValidationError('Đơn chờ giao không được xóa trống giờ hẹn.');
+    if (!effectiveScheduledAt) {
+      throw new OrderValidationError('Đơn chờ giao phải có giờ hẹn giao.');
     }
   }
 
@@ -393,4 +393,34 @@ export function serializeOrderItem(order: SerializableOrderRecord): OrderItem {
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
   };
+}
+
+/** Kiểm tra một đơn hàng có nằm trong hàng đợi Cần giao hôm nay hay không. */
+export function belongsInTodayQueue(
+  order: Pick<OrderItem, 'status' | 'scheduledAt'>,
+  now: Date = new Date(),
+): boolean {
+  if (order.status !== 'PENDING' || !order.scheduledAt) {
+    return false;
+  }
+  const { end } = getVnDayBounds(now);
+  return new Date(order.scheduledAt).getTime() <= end.getTime();
+}
+
+/** Sắp xếp hàng đợi hôm nay theo giờ hẹn tăng dần, rồi theo thời điểm tạo. */
+export function sortTodayOrders(list: readonly OrderItem[]): OrderItem[] {
+  return [...list].sort((a, b) => {
+    const sa = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
+    const sb = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+}
+
+/** Loại bỏ các đơn đang chốt hoặc vừa chốt thành công để tránh stale refresh làm bật ngược lại UI. */
+export function reconcileTodayOrders(
+  incoming: readonly OrderItem[],
+  suppressedIds: ReadonlyMap<string, 'in_flight' | 'done'>,
+): OrderItem[] {
+  return incoming.filter((item) => !suppressedIds.has(item.id));
 }

@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { calculateOrderTotal, formatVnd } from '@/lib/pricing';
 import { toVnDateTimeLocalInput } from '@/lib/time';
 import type { MemberItem, OrderItem, PaymentMethod, SalesChannel } from '@/lib/types';
 import { BottomSheet } from './BottomSheet';
+import { useAppSession } from './AppShell';
 import { SlidingPillTabs } from './lucian/SlidingPillTabs';
 import { useToast } from './lucian/ToastProvider';
 
@@ -30,6 +31,7 @@ export function OrderFormSheet({
   members,
   onCreated,
 }: OrderFormSheetProps) {
+  const { trackOrderMutation } = useAppSession();
   const { showToast } = useToast();
   const [mode, setMode] = useState<'SCHEDULED' | 'DIRECT'>('SCHEDULED');
   const [customerName, setCustomerName] = useState('');
@@ -47,9 +49,14 @@ export function OrderFormSheet({
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const openSessionRef = useRef(0);
 
   useEffect(() => {
     if (open) {
+      openSessionRef.current += 1;
+      submittingRef.current = false;
+      setSubmitting(false);
       setMode('SCHEDULED');
       setCustomerName('');
       setCustomerPhone('');
@@ -65,6 +72,8 @@ export function OrderFormSheet({
       setAssigneeId(currentUser.id);
       setNote('');
       setError('');
+    } else {
+      openSessionRef.current += 1;
     }
   }, [open, currentUser.id]);
 
@@ -81,6 +90,11 @@ export function OrderFormSheet({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submittingRef.current) {
+      return;
+    }
+    const session = openSessionRef.current;
+    submittingRef.current = true;
     setError('');
     setSubmitting(true);
 
@@ -111,14 +125,19 @@ export function OrderFormSheet({
               ...(currentUser.role === 'LEADER' ? { assigneeId } : {}),
             };
 
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const res = await trackOrderMutation(
+        fetch('/api/orders', {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }),
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || 'Không thể lưu đơn hàng.');
+        if (openSessionRef.current === session) {
+          setError(data.error || 'Không thể lưu đơn hàng.');
+        }
         return;
       }
 
@@ -126,11 +145,18 @@ export function OrderFormSheet({
         mode === 'DIRECT' ? 'Đã lưu đơn bán trực tiếp' : 'Đã tạo đơn hẹn giao mới',
       );
       onCreated(data.order as OrderItem | undefined);
-      onClose();
+      if (openSessionRef.current === session) {
+        onClose();
+      }
     } catch {
-      setError('Lỗi kết nối máy chủ.');
+      if (openSessionRef.current === session) {
+        setError('Lỗi kết nối máy chủ.');
+      }
     } finally {
-      setSubmitting(false);
+      if (openSessionRef.current === session) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import type { MemberItem } from '@/lib/types';
@@ -15,6 +15,10 @@ const ProfileTeamSheet = dynamic(
 interface AppSessionContextValue {
   user: MemberItem;
   members: MemberItem[];
+  trackOrderMutation: <T>(promise: Promise<T>) => Promise<T>;
+  isMutationPending: () => boolean;
+  hasRecentMutation: (windowMs?: number) => boolean;
+  onMutationSettled: (listener: () => void) => () => void;
 }
 
 const AppSessionContext = createContext<AppSessionContextValue | null>(null);
@@ -59,9 +63,52 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
   const [profileMounted, setProfileMounted] = useState(false);
   const header = getHeaderMeta(pathname);
 
+  const pendingCountRef = useRef(0);
+  const lastMutationAtRef = useRef(0);
+  const listenersRef = useRef(new Set<() => void>());
+
+  const trackOrderMutation = useCallback(async <T,>(promise: Promise<T>): Promise<T> => {
+    pendingCountRef.current += 1;
+    try {
+      return await promise;
+    } finally {
+      pendingCountRef.current = Math.max(0, pendingCountRef.current - 1);
+      lastMutationAtRef.current = Date.now();
+      for (const listener of listenersRef.current) {
+        listener();
+      }
+    }
+  }, []);
+
+  const isMutationPending = useCallback(() => pendingCountRef.current > 0, []);
+
+  const hasRecentMutation = useCallback(
+    (windowMs = 1500) => Date.now() - lastMutationAtRef.current < windowMs,
+    [],
+  );
+
+  const onMutationSettled = useCallback((listener: () => void) => {
+    listenersRef.current.add(listener);
+    return () => {
+      listenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const contextValue = useMemo<AppSessionContextValue>(
+    () => ({
+      user: initialUser,
+      members: initialMembers,
+      trackOrderMutation,
+      isMutationPending,
+      hasRecentMutation,
+      onMutationSettled,
+    }),
+    [initialUser, initialMembers, trackOrderMutation, isMutationPending, hasRecentMutation, onMutationSettled],
+  );
+
   return (
     <ToastProvider>
-      <AppSessionContext.Provider value={{ user: initialUser, members: initialMembers }}>
+      <AppSessionContext.Provider value={contextValue}>
         <div className="app-atmosphere mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
           <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3">
             <div className="min-w-0">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { canDeleteOrder, canModifyOrder } from '@/lib/permissions';
 import { calculateOrderTotal, formatVnd } from '@/lib/pricing';
 import { formatVnDateTime, toVnDateTimeLocalInput } from '@/lib/time';
@@ -13,6 +13,7 @@ import {
   type PaymentMethod,
   type SalesChannel,
 } from '@/lib/types';
+import { useAppSession } from './AppShell';
 import { BottomSheet } from './BottomSheet';
 import { HoldToDeleteButton } from './lucian/HoldToDeleteButton';
 import { useToast } from './lucian/ToastProvider';
@@ -32,6 +33,7 @@ export function OrderDetailSheet({
   onUpdated,
   onDeleted,
 }: OrderDetailSheetProps) {
+  const { trackOrderMutation } = useAppSession();
   const { showToast } = useToast();
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -48,8 +50,14 @@ export function OrderDetailSheet({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const busyRef = useRef(false);
+  const openSessionRef = useRef(0);
 
   useEffect(() => {
+    openSessionRef.current += 1;
+    busyRef.current = false;
+    setSaving(false);
+    setDeleting(false);
     if (order) {
       setCustomerName(order.customerName);
       setCustomerPhone(order.customerPhone ?? '');
@@ -72,50 +80,70 @@ export function OrderDetailSheet({
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (!order || !editable) return;
+    if (busyRef.current || !order || !editable) return;
+    const session = openSessionRef.current;
+    busyRef.current = true;
     setError('');
     setSaving(true);
     try {
-      const res = await fetch(`/api/orders/${order.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerName,
-          customerPhone: customerPhone.trim() || null,
-          channel,
-          deliveryAddress: deliveryAddress.trim() || null,
-          scheduledAt: scheduledAt || null,
-          quantity,
-          totalAmount,
-          paymentMethod,
-          status,
-          note: note.trim() || null,
+      const res = await trackOrderMutation(
+        fetch(`/api/orders/${order.id}`, {
+          method: 'PATCH',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerName,
+            customerPhone: customerPhone.trim() || null,
+            channel,
+            deliveryAddress: deliveryAddress.trim() || null,
+            scheduledAt: scheduledAt || null,
+            quantity,
+            totalAmount,
+            paymentMethod,
+            status,
+            note: note.trim() || null,
+          }),
         }),
-      });
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || 'Không thể cập nhật đơn hàng.');
+        if (openSessionRef.current === session) {
+          setError(data.error || 'Không thể cập nhật đơn hàng.');
+        }
         return;
       }
       showToast('Đã cập nhật đơn hàng');
       onUpdated(data.order as OrderItem | undefined);
-      onClose();
+      if (openSessionRef.current === session) {
+        onClose();
+      }
     } catch {
-      setError('Lỗi kết nối máy chủ.');
+      if (openSessionRef.current === session) {
+        setError('Lỗi kết nối máy chủ.');
+      }
     } finally {
-      setSaving(false);
+      if (openSessionRef.current === session) {
+        busyRef.current = false;
+        setSaving(false);
+      }
     }
   }
 
   async function handleDelete() {
-    if (!order || !deletable) return;
+    if (busyRef.current || !order || !deletable) return;
+    const session = openSessionRef.current;
+    busyRef.current = true;
     setDeleting(true);
     setError('');
     try {
-      const res = await fetch(`/api/orders/${order.id}`, { method: 'DELETE' });
+      const res = await trackOrderMutation(
+        fetch(`/api/orders/${order.id}`, { method: 'DELETE', keepalive: true }),
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || 'Không thể xóa đơn hàng.');
+        if (openSessionRef.current === session) {
+          setError(data.error || 'Không thể xóa đơn hàng.');
+        }
         return;
       }
       showToast('Đã xóa đơn hàng');
@@ -124,11 +152,18 @@ export function OrderDetailSheet({
       } else {
         onUpdated();
       }
-      onClose();
+      if (openSessionRef.current === session) {
+        onClose();
+      }
     } catch {
-      setError('Lỗi kết nối máy chủ.');
+      if (openSessionRef.current === session) {
+        setError('Lỗi kết nối máy chủ.');
+      }
     } finally {
-      setDeleting(false);
+      if (openSessionRef.current === session) {
+        busyRef.current = false;
+        setDeleting(false);
+      }
     }
   }
 

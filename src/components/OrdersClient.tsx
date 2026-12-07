@@ -56,7 +56,7 @@ interface OrdersClientProps {
 
 export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
   const router = useRouter();
-  const { user, members } = useAppSession();
+  const { user, members, isMutationPending, hasRecentMutation, onMutationSettled } = useAppSession();
   const [orders, setOrders] = useState<OrderItem[]>(initialOrders);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -78,17 +78,41 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
   const prevQRef = useRef('');
   const listAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
+  const suppressedDeletedRef = useRef<Set<string>>(new Set());
+  const recentCreatedRef = useRef<Map<string, { order: OrderItem; expiresAt: number }>>(new Map());
 
   const queryString = useMemo(
     () => buildOrderQuery(q, appliedFilters),
     [q, appliedFilters],
   );
 
+  const applyOrdersList = useCallback((incoming: OrderItem[]) => {
+    const nowTime = Date.now();
+    const incomingIds = new Set(incoming.map((item) => item.id));
+    for (const deletedId of suppressedDeletedRef.current) {
+      if (!incomingIds.has(deletedId)) {
+        suppressedDeletedRef.current.delete(deletedId);
+      }
+    }
+
+    const nextList = incoming.filter((item) => !suppressedDeletedRef.current.has(item.id));
+    if (!queryString) {
+      for (const [id, entry] of recentCreatedRef.current.entries()) {
+        if (incomingIds.has(id) || entry.expiresAt <= nowTime || suppressedDeletedRef.current.has(id)) {
+          recentCreatedRef.current.delete(id);
+        } else {
+          nextList.unshift(entry.order);
+        }
+      }
+    }
+    setOrders(nextList);
+  }, [queryString]);
+
   useEffect(() => {
     if (!queryString) {
-      setOrders(initialOrders);
+      applyOrdersList(initialOrders);
     }
-  }, [initialOrders, queryString]);
+  }, [initialOrders, queryString, applyOrdersList]);
 
   const loadOrders = useCallback(async () => {
     listAbortRef.current?.abort();
@@ -105,16 +129,26 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
         setError(data.error || 'Không tải được danh sách đơn hàng.');
         return;
       }
-      setOrders(data.orders ?? []);
+      applyOrdersList(data.orders ?? []);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      if (!controller.signal.aborted) {
+      if (listAbortRef.current === controller) {
+        listAbortRef.current = null;
         setRefreshing(false);
       }
     }
-  }, [queryString]);
+  }, [queryString, applyOrdersList]);
+
+  useEffect(() => {
+    if (isMutationPending() || hasRecentMutation()) {
+      void loadOrders();
+    }
+    return onMutationSettled(() => {
+      void loadOrders();
+    });
+  }, [isMutationPending, hasRecentMutation, onMutationSettled, loadOrders]);
 
   useEffect(() => {
     if (!didMountRef.current) {
@@ -451,7 +485,16 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
           currentUser={user}
           members={members}
           onCreated={(createdOrder) => {
+            if (listAbortRef.current) {
+              listAbortRef.current.abort();
+              listAbortRef.current = null;
+              setRefreshing(false);
+            }
             if (!queryString && createdOrder) {
+              recentCreatedRef.current.set(createdOrder.id, {
+                order: createdOrder,
+                expiresAt: Date.now() + 15_000,
+              });
               setOrders((prev) => [
                 createdOrder,
                 ...prev.filter((item) => item.id !== createdOrder.id),
@@ -470,16 +513,35 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
           currentUser={user}
           onClose={() => setSelectedOrder(null)}
           onUpdated={(updatedOrder) => {
-            if (!queryString && updatedOrder) {
+            if (listAbortRef.current) {
+              listAbortRef.current.abort();
+              listAbortRef.current = null;
+              setRefreshing(false);
+            }
+            if (updatedOrder) {
+              const hiddenByStatusFilter =
+                Boolean(appliedFilters.status) && updatedOrder.status !== appliedFilters.status;
               setOrders((prev) =>
-                prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item)),
+                hiddenByStatusFilter
+                  ? prev.filter((item) => item.id !== updatedOrder.id)
+                  : prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item)),
               );
+              if (queryString) {
+                void loadOrders();
+              }
             } else {
               void loadOrders();
             }
             router.refresh();
           }}
           onDeleted={(deletedId) => {
+            if (listAbortRef.current) {
+              listAbortRef.current.abort();
+              listAbortRef.current = null;
+              setRefreshing(false);
+            }
+            recentCreatedRef.current.delete(deletedId);
+            suppressedDeletedRef.current.add(deletedId);
             setOrders((prev) => prev.filter((item) => item.id !== deletedId));
             router.refresh();
           }}

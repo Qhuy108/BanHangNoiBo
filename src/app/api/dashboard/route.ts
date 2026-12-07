@@ -55,5 +55,5 @@ export async function GET(request: Request) {
   ]);
 
   const stats = computeDashboardStats(users, deliveredOrders);
-  return NextResponse.json(stats);
+  return NextResponse.json(stats, { headers: { 'Cache-Control': 'no-store' } });
 }

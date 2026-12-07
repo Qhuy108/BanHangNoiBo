@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Plus, RefreshCw } from 'lucide-react';
-import { classifyDeliveryUrgency, getVnDayBounds } from '@/lib/time';
+import { belongsInTodayQueue, reconcileTodayOrders, sortTodayOrders } from '@/lib/orders';
+import { classifyDeliveryUrgency } from '@/lib/time';
 import type { OrderItem } from '@/lib/types';
 import { AlertBanner } from './AlertBanner';
 import { useAppSession } from './AppShell';
@@ -25,42 +26,62 @@ interface TodayClientProps {
   initialOrders?: OrderItem[];
 }
 
-function belongsInTodayQueue(order: OrderItem): boolean {
-  if (order.status !== 'PENDING' || !order.scheduledAt) {
-    return false;
-  }
-  const { end } = getVnDayBounds(new Date());
-  return new Date(order.scheduledAt).getTime() <= end.getTime();
-}
-
-function sortTodayOrders(list: OrderItem[]): OrderItem[] {
-  return [...list].sort((a, b) => {
-    const sa = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
-    const sb = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
-    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-  });
-}
-
 export function TodayClient({ initialOrders = [] }: TodayClientProps) {
   const router = useRouter();
-  const { user, members } = useAppSession();
+  const {
+    user,
+    members,
+    trackOrderMutation,
+    isMutationPending,
+    hasRecentMutation,
+    onMutationSettled,
+  } = useAppSession();
   const { showToast } = useToast();
   const [scopeMode, setScopeMode] = useState<'team' | 'mine'>('team');
   const [allOrders, setAllOrders] = useState<OrderItem[]>(initialOrders);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [markingId, setMarkingId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createMounted, setCreateMounted] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
   const [detailMounted, setDetailMounted] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const abortRef = useRef<AbortController | null>(null);
+  const suppressedIdsRef = useRef<Map<string, 'in_flight' | 'done'>>(new Map());
+  const recentCreatedRef = useRef<Map<string, { order: OrderItem; expiresAt: number }>>(new Map());
+
+  const cancelInFlightLoad = useCallback(() => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+      setRefreshing(false);
+    }
+  }, []);
+
+  const applyServerOrders = useCallback((incoming: OrderItem[]) => {
+    const nowTime = Date.now();
+    const incomingIds = new Set(incoming.map((item) => item.id));
+    for (const [id, state] of suppressedIdsRef.current.entries()) {
+      if (state === 'done' && !incomingIds.has(id)) {
+        suppressedIdsRef.current.delete(id);
+      }
+    }
+
+    const merged = [...incoming];
+    for (const [id, entry] of recentCreatedRef.current.entries()) {
+      if (incomingIds.has(id) || entry.expiresAt <= nowTime || suppressedIdsRef.current.has(id)) {
+        recentCreatedRef.current.delete(id);
+      } else if (belongsInTodayQueue(entry.order)) {
+        merged.push(entry.order);
+      }
+    }
+
+    setAllOrders(sortTodayOrders(reconcileTodayOrders(merged, suppressedIdsRef.current)));
+  }, []);
 
   useEffect(() => {
-    setAllOrders(initialOrders);
-  }, [initialOrders]);
+    applyServerOrders(initialOrders);
+  }, [initialOrders, applyServerOrders]);
 
   const loadOrders = useCallback(async () => {
     abortRef.current?.abort();
@@ -79,21 +100,31 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
         setError(data.error || 'Không tải được lịch giao hôm nay.');
         return;
       }
-      setAllOrders(data.orders ?? []);
+      applyServerOrders(data.orders ?? []);
       setNowMs(Date.now());
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      if (!controller.signal.aborted) {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
         setRefreshing(false);
       }
     }
-  }, []);
+  }, [applyServerOrders]);
 
   useEffect(() => {
-    return () => abortRef.current?.abort();
-  }, []);
+    if (isMutationPending() || hasRecentMutation()) {
+      void loadOrders();
+    }
+    const unsub = onMutationSettled(() => {
+      void loadOrders();
+    });
+    return () => {
+      unsub();
+      abortRef.current?.abort();
+    };
+  }, [isMutationPending, hasRecentMutation, onMutationSettled, loadOrders]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -120,30 +151,42 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
   }, [visibleOrders, nowMs]);
 
   async function handleMarkDelivered(order: OrderItem) {
-    const prevOrders = allOrders;
-    setMarkingId(order.id);
+    if (suppressedIdsRef.current.has(order.id)) {
+      return;
+    }
+
+    cancelInFlightLoad();
+    suppressedIdsRef.current.set(order.id, 'in_flight');
     setError('');
     setAllOrders((prev) => prev.filter((item) => item.id !== order.id));
     showToast(`Đã giao đơn ${order.customerName}`);
 
     try {
-      const res = await fetch(`/api/orders/${order.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'DELIVERED' }),
-      });
+      const res = await trackOrderMutation(
+        fetch(`/api/orders/${order.id}`, {
+          method: 'PATCH',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'DELIVERED' }),
+        }),
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setAllOrders(prevOrders);
+        suppressedIdsRef.current.delete(order.id);
+        setAllOrders((prev) =>
+          prev.some((item) => item.id === order.id) ? prev : sortTodayOrders([...prev, order]),
+        );
         setError(data.error || 'Không thể cập nhật trạng thái.');
-      } else {
-        router.refresh();
+        return;
       }
+      suppressedIdsRef.current.set(order.id, 'done');
+      router.refresh();
     } catch {
-      setAllOrders(prevOrders);
+      suppressedIdsRef.current.delete(order.id);
+      setAllOrders((prev) =>
+        prev.some((item) => item.id === order.id) ? prev : sortTodayOrders([...prev, order]),
+      );
       setError('Lỗi kết nối máy chủ.');
-    } finally {
-      setMarkingId(null);
     }
   }
 
@@ -195,7 +238,7 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
                 order={order}
                 currentUser={user}
                 nowMs={nowMs}
-                markingId={markingId}
+                markingId={null}
                 onMarkDelivered={handleMarkDelivered}
                 onSelect={(item) => {
                   setDetailMounted(true);
@@ -227,8 +270,13 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
           currentUser={user}
           members={members}
           onCreated={(createdOrder) => {
+            cancelInFlightLoad();
             if (createdOrder) {
               if (belongsInTodayQueue(createdOrder)) {
+                recentCreatedRef.current.set(createdOrder.id, {
+                  order: createdOrder,
+                  expiresAt: Date.now() + 15_000,
+                });
                 setAllOrders((prev) =>
                   sortTodayOrders([
                     createdOrder,
@@ -250,19 +298,34 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
           currentUser={user}
           onClose={() => setSelectedOrder(null)}
           onUpdated={(updatedOrder) => {
+            cancelInFlightLoad();
             if (updatedOrder) {
-              setAllOrders((prev) => {
-                const rest = prev.filter((item) => item.id !== updatedOrder.id);
-                return belongsInTodayQueue(updatedOrder)
-                  ? sortTodayOrders([...rest, updatedOrder])
-                  : rest;
-              });
+              if (belongsInTodayQueue(updatedOrder)) {
+                suppressedIdsRef.current.delete(updatedOrder.id);
+                recentCreatedRef.current.set(updatedOrder.id, {
+                  order: updatedOrder,
+                  expiresAt: Date.now() + 15_000,
+                });
+                setAllOrders((prev) =>
+                  sortTodayOrders([
+                    ...prev.filter((item) => item.id !== updatedOrder.id),
+                    updatedOrder,
+                  ]),
+                );
+              } else {
+                recentCreatedRef.current.delete(updatedOrder.id);
+                suppressedIdsRef.current.set(updatedOrder.id, 'done');
+                setAllOrders((prev) => prev.filter((item) => item.id !== updatedOrder.id));
+              }
             } else {
               void loadOrders();
             }
             router.refresh();
           }}
           onDeleted={(deletedId) => {
+            cancelInFlightLoad();
+            recentCreatedRef.current.delete(deletedId);
+            suppressedIdsRef.current.set(deletedId, 'done');
             setAllOrders((prev) => prev.filter((item) => item.id !== deletedId));
             router.refresh();
           }}

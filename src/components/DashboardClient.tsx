@@ -5,6 +5,7 @@ import { Award, Download, PackageCheck, ShoppingBag, Wallet } from 'lucide-react
 import { formatVnd } from '@/lib/pricing';
 import { getVnDateKey } from '@/lib/time';
 import { CHANNEL_LABELS, type DashboardData } from '@/lib/types';
+import { useAppSession } from './AppShell';
 import { PeriodSegmentedControl } from './lucian/PeriodSegmentedControl';
 
 type DatePreset = 'all' | 'today' | '7d' | 'month' | 'custom';
@@ -46,6 +47,7 @@ interface DashboardClientProps {
 }
 
 export function DashboardClient({ initialData }: DashboardClientProps) {
+  const { isMutationPending, hasRecentMutation, onMutationSettled } = useAppSession();
   const [preset, setPreset] = useState<DatePreset>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -55,18 +57,15 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const abortRef = useRef<AbortController | null>(null);
   const cacheRef = useRef(new Map<string, DashboardData>([['|', initialData]]));
   const didMountRef = useRef(false);
+  const initialSyncedRef = useRef(false);
+  const dateRangeRef = useRef({ dateFrom, dateTo });
+  dateRangeRef.current = { dateFrom, dateTo };
 
-  useEffect(() => {
-    cacheRef.current.clear();
-    cacheRef.current.set('|', initialData);
-    if (!dateFrom && !dateTo) {
-      setData(initialData);
-    }
-  }, [initialData, dateFrom, dateTo]);
-
-  const loadDashboard = useCallback(async () => {
-    const cacheKey = `${dateFrom}|${dateTo}`;
-    const cached = cacheRef.current.get(cacheKey);
+  const loadDashboard = useCallback(async (forceRefresh = false) => {
+    const currentFrom = dateRangeRef.current.dateFrom;
+    const currentTo = dateRangeRef.current.dateTo;
+    const cacheKey = `${currentFrom}|${currentTo}`;
+    const cached = forceRefresh ? undefined : cacheRef.current.get(cacheKey);
     if (cached) {
       setData(cached);
     }
@@ -74,12 +73,12 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setLoading(!cached);
+    setLoading(!cached && !forceRefresh);
     setError('');
     try {
       const params = new URLSearchParams();
-      if (dateFrom) params.set('dateFrom', dateFrom);
-      if (dateTo) params.set('dateTo', dateTo);
+      if (currentFrom) params.set('dateFrom', currentFrom);
+      if (currentTo) params.set('dateTo', currentTo);
       const url = params.toString() ? `/api/dashboard?${params.toString()}` : '/api/dashboard';
       const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
       const json = await res.json().catch(() => ({}));
@@ -94,20 +93,49 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Lỗi kết nối máy chủ.');
     } finally {
-      if (!controller.signal.aborted) {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
         setLoading(false);
       }
     }
-  }, [dateFrom, dateTo]);
+  }, []);
+
+  // Chỉ xóa cache khi initialData thực sự thay đổi từ router.refresh(), không xóa lúc đổi preset.
+  useEffect(() => {
+    if (!initialSyncedRef.current) {
+      initialSyncedRef.current = true;
+      return;
+    }
+    cacheRef.current.clear();
+    cacheRef.current.set('|', initialData);
+    if (!dateRangeRef.current.dateFrom && !dateRangeRef.current.dateTo) {
+      setData(initialData);
+    } else {
+      void loadDashboard(true);
+    }
+  }, [initialData, loadDashboard]);
 
   useEffect(() => {
     if (!didMountRef.current) {
       didMountRef.current = true;
-      return () => abortRef.current?.abort();
+      if (isMutationPending() || hasRecentMutation()) {
+        void loadDashboard(true);
+      }
+      return;
     }
     void loadDashboard();
-    return () => abortRef.current?.abort();
-  }, [loadDashboard]);
+  }, [dateFrom, dateTo, loadDashboard, isMutationPending, hasRecentMutation]);
+
+  useEffect(() => {
+    const unsub = onMutationSettled(() => {
+      cacheRef.current.clear();
+      void loadDashboard(true);
+    });
+    return () => {
+      unsub();
+      abortRef.current?.abort();
+    };
+  }, [onMutationSettled, loadDashboard]);
 
   function selectPreset(next: SegmentedPreset) {
     setPreset(next);

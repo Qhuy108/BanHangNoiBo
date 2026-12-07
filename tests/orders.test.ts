@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  belongsInTodayQueue,
   buildOrderWhereClause,
   OrderValidationError,
+  reconcileTodayOrders,
   serializeOrderItem,
+  sortTodayOrders,
   validateCreateOrderInput,
   validateUpdateOrderInput,
 } from '@/lib/orders';
@@ -183,6 +186,19 @@ describe('validateUpdateOrderInput', () => {
     expect(() =>
       validateUpdateOrderInput({ scheduledAt: null }, existing, now),
     ).toThrow(OrderValidationError);
+    expect(() =>
+      validateUpdateOrderInput(
+        { status: 'PENDING', channel: 'FACEBOOK' },
+        {
+          channel: 'DIRECT',
+          deliveryAddress: null,
+          scheduledAt: null,
+          status: 'DELIVERED',
+          deliveredAt: now,
+        },
+        now,
+      ),
+    ).toThrow(OrderValidationError);
   });
 
   it('resets reminder flags when scheduledAt changes, and keeps them when unchanged', () => {
@@ -282,5 +298,53 @@ describe('buildOrderWhereClause', () => {
     expect(serialized.deliveredAt).toBe('2026-12-07T01:00:00.000Z');
     expect(serialized.createdAt).toBe('2026-12-07T00:00:00.000Z');
     expect(serialized.updatedAt).toBe('2026-12-07T01:00:00.000Z');
+  });
+
+  it('evaluates today queue membership, sorts ascending by scheduledAt, and suppresses in_flight/done orders', () => {
+    const refNow = new Date('2026-12-07T07:00:00.000Z'); // 14:00 VN on 2026-12-07
+    expect(
+      belongsInTodayQueue({ status: 'PENDING', scheduledAt: '2026-12-07T16:59:59.999Z' }, refNow),
+    ).toBe(true);
+    expect(
+      belongsInTodayQueue({ status: 'PENDING', scheduledAt: '2026-12-07T17:00:00.000Z' }, refNow),
+    ).toBe(false);
+    expect(
+      belongsInTodayQueue({ status: 'DELIVERED', scheduledAt: '2026-12-07T05:00:00.000Z' }, refNow),
+    ).toBe(false);
+    expect(belongsInTodayQueue({ status: 'PENDING', scheduledAt: null }, refNow)).toBe(false);
+
+    const makeItem = (id: string, scheduledAt: string, createdAt = '2026-12-07T01:00:00.000Z') =>
+      serializeOrderItem({
+        id,
+        assigneeId: 'u_1',
+        assignee: { id: 'u_1', name: 'Leader', role: 'LEADER', telegramUsername: null },
+        customerName: `Khách ${id}`,
+        customerPhone: null,
+        channel: 'FACEBOOK',
+        deliveryAddress: '123',
+        scheduledAt: new Date(scheduledAt),
+        quantity: 1,
+        totalAmount: 15000,
+        paymentMethod: 'COD',
+        status: 'PENDING',
+        note: null,
+        deliveredAt: null,
+        createdAt: new Date(createdAt),
+        updatedAt: new Date(createdAt),
+      });
+
+    const a = makeItem('a', '2026-12-07T10:00:00.000Z');
+    const b = makeItem('b', '2026-12-07T08:00:00.000Z');
+    const c = makeItem('c', '2026-12-07T09:00:00.000Z');
+
+    const sorted = sortTodayOrders([a, b, c]);
+    expect(sorted.map((item) => item.id)).toEqual(['b', 'c', 'a']);
+
+    const suppressed = new Map<string, 'in_flight' | 'done'>([
+      ['b', 'in_flight'],
+      ['c', 'done'],
+    ]);
+    const reconciled = reconcileTodayOrders(sorted, suppressed);
+    expect(reconciled.map((item) => item.id)).toEqual(['a']);
   });
 });

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Check, PackageCheck, PlusCircle, X } from 'lucide-react';
 import type { PendingAiAction } from '@/lib/ai';
 import { formatVnd } from '@/lib/pricing';
+import { useAppSession } from './AppShell';
 
 interface AiActionCardProps {
   action: PendingAiAction;
@@ -18,6 +19,7 @@ const CHANNEL_LABELS: Record<string, string> = {
 };
 
 export function AiActionCard({ action, onConfirmed }: AiActionCardProps) {
+  const { trackOrderMutation } = useAppSession();
   const [status, setStatus] = useState<'idle' | 'submitting' | 'confirmed' | 'dismissed'>('idle');
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
@@ -31,18 +33,21 @@ export function AiActionCard({ action, onConfirmed }: AiActionCardProps) {
     setError(null);
 
     try {
-      const response =
+      const response = await trackOrderMutation(
         action.type === 'CREATE_ORDER'
-          ? await fetch('/api/orders', {
+          ? fetch('/api/orders', {
               method: 'POST',
+              keepalive: true,
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(action.payload),
             })
-          : await fetch(`/api/orders/${encodeURIComponent(action.orderId)}`, {
+          : fetch(`/api/orders/${encodeURIComponent(action.orderId)}`, {
               method: 'PATCH',
+              keepalive: true,
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ status: 'DELIVERED' }),
-            });
+            }),
+      );
 
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {

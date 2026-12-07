@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { prisma } from '@/lib/db';
@@ -6,6 +7,12 @@ import { OrderValidationError, validateUpdateOrderInput } from '@/lib/orders';
 import { canDeleteOrder, canModifyOrder } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
+
+function revalidateOrderPages() {
+  for (const path of ['/', '/orders', '/dashboard', '/chat']) {
+    revalidatePath(path);
+  }
+}
 
 export async function PATCH(
   request: Request,
@@ -71,6 +78,7 @@ export async function PATCH(
         },
       },
     });
+    revalidateOrderPages();
     return NextResponse.json({ order: updated });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
@@ -99,6 +107,7 @@ export async function DELETE(
   const { id } = await context.params;
   try {
     await prisma.order.delete({ where: { id } });
+    revalidateOrderPages();
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {

@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth-server';
 import { prisma } from '@/lib/db';
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
   const countOnly = url.searchParams.get('countOnly') === '1';
   if (countOnly) {
     const count = await prisma.order.count({ where });
-    return NextResponse.json({ count });
+    return NextResponse.json({ count }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
   const orderBy =
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
     orderBy,
   });
 
-  return NextResponse.json({ orders });
+  return NextResponse.json({ orders }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request) {
@@ -99,6 +100,10 @@ export async function POST(request: Request) {
     data,
     include: ORDER_INCLUDE,
   });
+
+  for (const path of ['/', '/orders', '/dashboard', '/chat']) {
+    revalidatePath(path);
+  }
 
   return NextResponse.json({ order }, { status: 201 });
 }
