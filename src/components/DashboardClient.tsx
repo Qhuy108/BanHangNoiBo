@@ -57,6 +57,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const didMountRef = useRef(false);
 
   useEffect(() => {
+    cacheRef.current.clear();
     cacheRef.current.set('|', initialData);
     if (!dateFrom && !dateTo) {
       setData(initialData);

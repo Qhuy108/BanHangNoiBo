@@ -21,7 +21,8 @@ interface OrderDetailSheetProps {
   order: OrderItem | null;
   currentUser: MemberItem;
   onClose: () => void;
-  onUpdated: () => void;
+  onUpdated: (updatedOrder?: OrderItem) => void;
+  onDeleted?: (deletedId: string) => void;
 }
 
 export function OrderDetailSheet({
@@ -29,6 +30,7 @@ export function OrderDetailSheet({
   currentUser,
   onClose,
   onUpdated,
+  onDeleted,
 }: OrderDetailSheetProps) {
   const { showToast } = useToast();
   const [customerName, setCustomerName] = useState('');
@@ -96,7 +98,7 @@ export function OrderDetailSheet({
         return;
       }
       showToast('Đã cập nhật đơn hàng');
-      onUpdated();
+      onUpdated(data.order as OrderItem | undefined);
       onClose();
     } catch {
       setError('Lỗi kết nối máy chủ.');
@@ -117,7 +119,11 @@ export function OrderDetailSheet({
         return;
       }
       showToast('Đã xóa đơn hàng');
-      onUpdated();
+      if (onDeleted) {
+        onDeleted(order.id);
+      } else {
+        onUpdated();
+      }
       onClose();
     } catch {
       setError('Lỗi kết nối máy chủ.');

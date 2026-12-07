@@ -114,7 +114,6 @@ export function FloatingPillNav() {
               >
                 <Link
                   href={item.href}
-                  prefetch={true}
                   aria-current={active ? 'page' : undefined}
                   className="u041p-link"
                 >

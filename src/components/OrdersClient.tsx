@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { Download, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { formatVnd } from '@/lib/pricing';
 import { formatVnDateGroupLabel, formatVnTime, getVnDateKey } from '@/lib/time';
@@ -54,6 +55,7 @@ interface OrdersClientProps {
 }
 
 export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
+  const router = useRouter();
   const { user, members } = useAppSession();
   const [orders, setOrders] = useState<OrderItem[]>(initialOrders);
   const [refreshing, setRefreshing] = useState(false);
@@ -77,14 +79,16 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
   const listAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    setOrders(initialOrders);
-  }, [initialOrders]);
-
   const queryString = useMemo(
     () => buildOrderQuery(q, appliedFilters),
     [q, appliedFilters],
   );
+
+  useEffect(() => {
+    if (!queryString) {
+      setOrders(initialOrders);
+    }
+  }, [initialOrders, queryString]);
 
   const loadOrders = useCallback(async () => {
     listAbortRef.current?.abort();
@@ -446,7 +450,17 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
           onClose={() => setCreateOpen(false)}
           currentUser={user}
           members={members}
-          onCreated={() => void loadOrders()}
+          onCreated={(createdOrder) => {
+            if (!queryString && createdOrder) {
+              setOrders((prev) => [
+                createdOrder,
+                ...prev.filter((item) => item.id !== createdOrder.id),
+              ]);
+            } else {
+              void loadOrders();
+            }
+            router.refresh();
+          }}
         />
       )}
 
@@ -455,7 +469,20 @@ export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
           order={selectedOrder}
           currentUser={user}
           onClose={() => setSelectedOrder(null)}
-          onUpdated={() => void loadOrders()}
+          onUpdated={(updatedOrder) => {
+            if (!queryString && updatedOrder) {
+              setOrders((prev) =>
+                prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item)),
+              );
+            } else {
+              void loadOrders();
+            }
+            router.refresh();
+          }}
+          onDeleted={(deletedId) => {
+            setOrders((prev) => prev.filter((item) => item.id !== deletedId));
+            router.refresh();
+          }}
         />
       )}
     </div>

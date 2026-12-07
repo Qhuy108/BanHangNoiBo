@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { Plus, RefreshCw } from 'lucide-react';
-import { classifyDeliveryUrgency } from '@/lib/time';
+import { classifyDeliveryUrgency, getVnDayBounds } from '@/lib/time';
 import type { OrderItem } from '@/lib/types';
 import { AlertBanner } from './AlertBanner';
 import { useAppSession } from './AppShell';
@@ -24,7 +25,25 @@ interface TodayClientProps {
   initialOrders?: OrderItem[];
 }
 
+function belongsInTodayQueue(order: OrderItem): boolean {
+  if (order.status !== 'PENDING' || !order.scheduledAt) {
+    return false;
+  }
+  const { end } = getVnDayBounds(new Date());
+  return new Date(order.scheduledAt).getTime() <= end.getTime();
+}
+
+function sortTodayOrders(list: OrderItem[]): OrderItem[] {
+  return [...list].sort((a, b) => {
+    const sa = a.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
+    const sb = b.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+}
+
 export function TodayClient({ initialOrders = [] }: TodayClientProps) {
+  const router = useRouter();
   const { user, members } = useAppSession();
   const { showToast } = useToast();
   const [scopeMode, setScopeMode] = useState<'team' | 'mine'>('team');
@@ -117,6 +136,8 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
       if (!res.ok) {
         setAllOrders(prevOrders);
         setError(data.error || 'Không thể cập nhật trạng thái.');
+      } else {
+        router.refresh();
       }
     } catch {
       setAllOrders(prevOrders);
@@ -205,7 +226,21 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
           onClose={() => setCreateOpen(false)}
           currentUser={user}
           members={members}
-          onCreated={() => void loadOrders()}
+          onCreated={(createdOrder) => {
+            if (createdOrder) {
+              if (belongsInTodayQueue(createdOrder)) {
+                setAllOrders((prev) =>
+                  sortTodayOrders([
+                    createdOrder,
+                    ...prev.filter((item) => item.id !== createdOrder.id),
+                  ]),
+                );
+              }
+            } else {
+              void loadOrders();
+            }
+            router.refresh();
+          }}
         />
       )}
 
@@ -214,7 +249,23 @@ export function TodayClient({ initialOrders = [] }: TodayClientProps) {
           order={selectedOrder}
           currentUser={user}
           onClose={() => setSelectedOrder(null)}
-          onUpdated={() => void loadOrders()}
+          onUpdated={(updatedOrder) => {
+            if (updatedOrder) {
+              setAllOrders((prev) => {
+                const rest = prev.filter((item) => item.id !== updatedOrder.id);
+                return belongsInTodayQueue(updatedOrder)
+                  ? sortTodayOrders([...rest, updatedOrder])
+                  : rest;
+              });
+            } else {
+              void loadOrders();
+            }
+            router.refresh();
+          }}
+          onDeleted={(deletedId) => {
+            setAllOrders((prev) => prev.filter((item) => item.id !== deletedId));
+            router.refresh();
+          }}
         />
       )}
     </div>

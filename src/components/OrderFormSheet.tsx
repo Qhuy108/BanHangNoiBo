@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { calculateOrderTotal, formatVnd } from '@/lib/pricing';
 import { toVnDateTimeLocalInput } from '@/lib/time';
-import type { MemberItem, PaymentMethod, SalesChannel } from '@/lib/types';
+import type { MemberItem, OrderItem, PaymentMethod, SalesChannel } from '@/lib/types';
 import { BottomSheet } from './BottomSheet';
 import { SlidingPillTabs } from './lucian/SlidingPillTabs';
 import { useToast } from './lucian/ToastProvider';
@@ -20,7 +20,7 @@ interface OrderFormSheetProps {
   onClose: () => void;
   currentUser: MemberItem;
   members: MemberItem[];
-  onCreated: () => void;
+  onCreated: (createdOrder?: OrderItem) => void;
 }
 
 export function OrderFormSheet({
@@ -125,7 +125,7 @@ export function OrderFormSheet({
       showToast(
         mode === 'DIRECT' ? 'Đã lưu đơn bán trực tiếp' : 'Đã tạo đơn hẹn giao mới',
       );
-      onCreated();
+      onCreated(data.order as OrderItem | undefined);
       onClose();
     } catch {
       setError('Lỗi kết nối máy chủ.');
