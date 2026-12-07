@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOrderWhereClause,
   OrderValidationError,
+  serializeOrderItem,
   validateCreateOrderInput,
   validateUpdateOrderInput,
 } from '@/lib/orders';
@@ -255,5 +256,31 @@ describe('buildOrderWhereClause', () => {
     expect(where.scheduledAt).toEqual({
       lte: new Date('2026-12-06T16:59:59.999Z'),
     });
+  });
+
+  it('serializes Date fields cleanly to ISO strings while preserving nulls', () => {
+    const serialized = serializeOrderItem({
+      id: 'ord_1',
+      assigneeId: 'u_1',
+      assignee: { id: 'u_1', name: 'Leader', role: 'LEADER', telegramUsername: null },
+      customerName: 'Khách A',
+      customerPhone: null,
+      channel: 'DIRECT',
+      deliveryAddress: null,
+      scheduledAt: null,
+      quantity: 1,
+      totalAmount: 15000,
+      paymentMethod: 'COD',
+      status: 'DELIVERED',
+      note: null,
+      deliveredAt: new Date('2026-12-07T01:00:00.000Z'),
+      createdAt: new Date('2026-12-07T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-07T01:00:00.000Z'),
+    });
+
+    expect(serialized.scheduledAt).toBeNull();
+    expect(serialized.deliveredAt).toBe('2026-12-07T01:00:00.000Z');
+    expect(serialized.createdAt).toBe('2026-12-07T00:00:00.000Z');
+    expect(serialized.updatedAt).toBe('2026-12-07T01:00:00.000Z');
   });
 });

@@ -7,6 +7,7 @@
   border-radius: 999px;
   background: var(--ux-surface);
   box-shadow: 0 0 0 1px var(--ux-line), 0 8px 20px -14px var(--ux-shadow-strong);
+  contain: layout style;
 }
 
 .u039-pill {
@@ -17,7 +18,7 @@
   width: var(--w, 80px);
   border-radius: 999px;
   background: var(--ux-ink);
-  transform: translateX(var(--x, 5px));
+  transform: translate3d(var(--x, 5px), 0, 0);
   box-shadow: 0 8px 16px -10px var(--ux-shadow-strong);
   transition: transform .5s var(--ux-spring), width .5s var(--ux-spring);
   pointer-events: none;

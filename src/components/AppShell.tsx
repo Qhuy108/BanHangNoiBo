@@ -1,11 +1,16 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import type { MemberItem } from '@/lib/types';
 import { FloatingPillNav } from './lucian/FloatingPillNav';
 import { ToastProvider } from './lucian/ToastProvider';
-import { ProfileTeamSheet } from './ProfileTeamSheet';
+
+const ProfileTeamSheet = dynamic(
+  () => import('./ProfileTeamSheet').then((m) => m.ProfileTeamSheet),
+  { ssr: false },
+);
 
 interface AppSessionContextValue {
   user: MemberItem;
@@ -51,6 +56,7 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
   const pathname = usePathname();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileMounted, setProfileMounted] = useState(false);
   const header = getHeaderMeta(pathname);
 
   return (
@@ -67,7 +73,10 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
 
             <button
               type="button"
-              onClick={() => setProfileOpen(true)}
+              onClick={() => {
+                setProfileMounted(true);
+                setProfileOpen(true);
+              }}
               aria-label={`Tài khoản ${initialUser.name}`}
               className="inline-flex h-11 min-w-[44px] items-center gap-2 rounded-full bg-white pr-3.5 pl-1.5 text-sm font-bold text-slate-900 shadow-[0_6px_18px_-10px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 transition active:scale-95"
             >
@@ -84,13 +93,15 @@ export function AppShell({ initialUser, initialMembers, children }: AppShellProp
 
           <FloatingPillNav />
 
-          <ProfileTeamSheet
-            open={profileOpen}
-            onClose={() => setProfileOpen(false)}
-            user={initialUser}
-            members={initialMembers}
-            onUpdated={() => router.refresh()}
-          />
+          {(profileMounted || profileOpen) && (
+            <ProfileTeamSheet
+              open={profileOpen}
+              onClose={() => setProfileOpen(false)}
+              user={initialUser}
+              members={initialMembers}
+              onUpdated={() => router.refresh()}
+            />
+          )}
         </div>
       </AppSessionContext.Provider>
     </ToastProvider>

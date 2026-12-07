@@ -2,6 +2,7 @@ import type { OrderStatus, PaymentMethod, Prisma, SalesChannel } from '@prisma/c
 import { resolveOrderAssigneeId } from './permissions';
 import { calculateOrderTotal } from './pricing';
 import type { SessionUser } from './session';
+import type { OrderItem, OrderAssignee } from './types';
 import { getVnDateRangeBounds, getVnDayBounds, parseVnDateTimeLocal } from './time';
 
 export class OrderValidationError extends Error {
@@ -351,4 +352,45 @@ export function buildOrderWhereClause(
   }
 
   return where;
+}
+
+export interface SerializableOrderRecord {
+  id: string;
+  assigneeId: string;
+  assignee: OrderAssignee;
+  customerName: string;
+  customerPhone: string | null;
+  channel: SalesChannel;
+  deliveryAddress: string | null;
+  scheduledAt: Date | null;
+  quantity: number;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  status: OrderStatus;
+  note: string | null;
+  deliveredAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Chuyển Date fields từ Prisma Order sang chuỗi ISO để truyền an toàn qua SSR → Client. */
+export function serializeOrderItem(order: SerializableOrderRecord): OrderItem {
+  return {
+    id: order.id,
+    assigneeId: order.assigneeId,
+    assignee: order.assignee,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    channel: order.channel,
+    deliveryAddress: order.deliveryAddress,
+    scheduledAt: order.scheduledAt ? order.scheduledAt.toISOString() : null,
+    quantity: order.quantity,
+    totalAmount: order.totalAmount,
+    paymentMethod: order.paymentMethod,
+    status: order.status,
+    note: order.note,
+    deliveredAt: order.deliveredAt ? order.deliveredAt.toISOString() : null,
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+  };
 }

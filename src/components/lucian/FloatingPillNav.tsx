@@ -33,18 +33,20 @@ export function FloatingPillNav() {
     if (!bar || !targetLi) return;
 
     const rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const center = targetLi.offsetLeft + targetLi.offsetWidth / 2;
-    const pillWidth = Math.max(54, targetLi.offsetWidth - 6);
+    const liLeft = targetLi.offsetLeft;
+    const liWidth = targetLi.offsetWidth;
+    const pillWidth = Math.max(54, liWidth - 6);
+    const targetX = liLeft + (liWidth - pillWidth) / 2;
     bar.style.setProperty('--w', `${pillWidth}px`);
 
     const state = springRef.current;
-    state.target = center;
+    state.target = targetX;
 
     if (!state.initialized || rm) {
       state.initialized = true;
-      state.x = center;
+      state.x = targetX;
       state.v = 0;
-      bar.style.setProperty('--x', `${center.toFixed(2)}px`);
+      bar.style.setProperty('--x', `${targetX.toFixed(2)}px`);
       return;
     }
 
@@ -81,13 +83,15 @@ export function FloatingPillNav() {
     const observer = new ResizeObserver(() => {
       const targetLi = itemRefs.current[activeIdx];
       if (!targetLi) return;
-      const center = targetLi.offsetLeft + targetLi.offsetWidth / 2;
-      const pillWidth = Math.max(54, targetLi.offsetWidth - 6);
-      springRef.current.x = center;
-      springRef.current.target = center;
+      const liLeft = targetLi.offsetLeft;
+      const liWidth = targetLi.offsetWidth;
+      const pillWidth = Math.max(54, liWidth - 6);
+      const targetX = liLeft + (liWidth - pillWidth) / 2;
+      springRef.current.x = targetX;
+      springRef.current.target = targetX;
       springRef.current.v = 0;
       bar.style.setProperty('--w', `${pillWidth}px`);
-      bar.style.setProperty('--x', `${center.toFixed(2)}px`);
+      bar.style.setProperty('--x', `${targetX.toFixed(2)}px`);
     });
     observer.observe(bar);
     return () => observer.disconnect();
@@ -110,6 +114,7 @@ export function FloatingPillNav() {
               >
                 <Link
                   href={item.href}
+                  prefetch={true}
                   aria-current={active ? 'page' : undefined}
                   className="u041p-link"
                 >

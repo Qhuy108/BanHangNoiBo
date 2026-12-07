@@ -48,6 +48,12 @@ export async function GET(request: Request) {
     throw err;
   }
 
+  const countOnly = url.searchParams.get('countOnly') === '1';
+  if (countOnly) {
+    const count = await prisma.order.count({ where });
+    return NextResponse.json({ count });
+  }
+
   const orderBy =
     filters.scope === 'today'
       ? [{ scheduledAt: 'asc' as const }, { createdAt: 'asc' as const }]

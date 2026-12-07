@@ -26,6 +26,7 @@ export function SlidingPillTabs<T extends string>({
   const pillRef = useRef<HTMLSpanElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const firstMeasureRef = useRef(true);
+  const initRafRef = useRef(0);
 
   const syncPill = useCallback(
     (animate: boolean) => {
@@ -35,14 +36,23 @@ export function SlidingPillTabs<T extends string>({
       const tab = tabRefs.current[activeIdx];
       if (!root || !pill || !tab) return;
 
+      // Đọc layout trước khi ghi style để tránh forced synchronous reflow.
+      const left = tab.offsetLeft;
+      const width = tab.offsetWidth;
+
       if (!animate) {
+        if (initRafRef.current) {
+          window.cancelAnimationFrame(initRafRef.current);
+        }
         root.classList.add('is-init');
       }
-      pill.style.setProperty('--x', `${tab.offsetLeft}px`);
-      pill.style.setProperty('--w', `${tab.offsetWidth}px`);
+      pill.style.setProperty('--x', `${left}px`);
+      pill.style.setProperty('--w', `${width}px`);
       if (!animate) {
-        void pill.offsetWidth;
-        root.classList.remove('is-init');
+        initRafRef.current = window.requestAnimationFrame(() => {
+          root.classList.remove('is-init');
+          initRafRef.current = 0;
+        });
       }
     },
     [options, value],
@@ -65,6 +75,10 @@ export function SlidingPillTabs<T extends string>({
     observer.observe(root);
     return () => {
       observer.disconnect();
+      if (initRafRef.current) {
+        window.cancelAnimationFrame(initRafRef.current);
+        initRafRef.current = 0;
+      }
       firstMeasureRef.current = true;
     };
   }, [syncPill]);

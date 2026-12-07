@@ -1,7 +1,8 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
-import { getCurrentUser } from '@/lib/auth-server';
 import { prisma } from '@/lib/db';
+import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +11,10 @@ export default async function ProtectedAppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const user = await getCurrentUser();
-  if (!user) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const session = await verifySessionToken(token);
+  if (!session) {
     redirect('/login');
   }
 
@@ -25,6 +28,11 @@ export default async function ProtectedAppLayout({
       telegramUsername: true,
     },
   });
+
+  const user = members.find((member) => member.id === session.id);
+  if (!user) {
+    redirect('/login');
+  }
 
   return (
     <AppShell initialUser={user} initialMembers={members}>

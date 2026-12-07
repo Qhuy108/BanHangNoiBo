@@ -38,3 +38,25 @@ dialog[open] {
   display: flex;
   flex-direction: column;
 }
+
+/* Cô lập phạm vi layout/paint cho modal & card dưới nếp gấp (Modern Web Guidance) */
+.contain-widget {
+  contain: layout style paint;
+}
+
+.cv-order-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 16rem;
+}
+
+.cv-order-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 11rem;
+}
+
+@supports not (content-visibility: auto) {
+  .cv-order-group,
+  .cv-order-card {
+    contain: layout style paint;
+  }
+}

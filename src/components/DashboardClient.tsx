@@ -41,20 +41,39 @@ function getPresetDates(preset: SegmentedPreset): { dateFrom: string; dateTo: st
   return { dateFrom: '', dateTo: '' };
 }
 
-export function DashboardClient() {
+interface DashboardClientProps {
+  initialData: DashboardData;
+}
+
+export function DashboardClient({ initialData }: DashboardClientProps) {
   const [preset, setPreset] = useState<DatePreset>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardData>(initialData);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+  const cacheRef = useRef(new Map<string, DashboardData>([['|', initialData]]));
+  const didMountRef = useRef(false);
+
+  useEffect(() => {
+    cacheRef.current.set('|', initialData);
+    if (!dateFrom && !dateTo) {
+      setData(initialData);
+    }
+  }, [initialData, dateFrom, dateTo]);
 
   const loadDashboard = useCallback(async () => {
+    const cacheKey = `${dateFrom}|${dateTo}`;
+    const cached = cacheRef.current.get(cacheKey);
+    if (cached) {
+      setData(cached);
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setLoading(true);
+    setLoading(!cached);
     setError('');
     try {
       const params = new URLSearchParams();
@@ -68,6 +87,7 @@ export function DashboardClient() {
         setError(json.error || 'Không tải được dữ liệu hiệu suất.');
         return;
       }
+      cacheRef.current.set(cacheKey, json);
       setData(json);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -80,6 +100,10 @@ export function DashboardClient() {
   }, [dateFrom, dateTo]);
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return () => abortRef.current?.abort();
+    }
     void loadDashboard();
     return () => abortRef.current?.abort();
   }, [loadDashboard]);

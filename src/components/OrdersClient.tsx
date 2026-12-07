@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Download, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { formatVnd } from '@/lib/pricing';
 import { formatVnDateGroupLabel, formatVnTime, getVnDateKey } from '@/lib/time';
@@ -12,9 +13,20 @@ import {
 } from '@/lib/types';
 import { useAppSession } from './AppShell';
 import { ChannelBadgeIcon } from './ChannelBadgeIcon';
-import { FilterDrawer, type OrderFilterValues } from './lucian/FilterDrawer';
-import { OrderDetailSheet } from './OrderDetailSheet';
-import { OrderFormSheet } from './OrderFormSheet';
+import type { OrderFilterValues } from './lucian/FilterDrawer';
+
+const FilterDrawer = dynamic(
+  () => import('./lucian/FilterDrawer').then((m) => m.FilterDrawer),
+  { ssr: false },
+);
+const OrderDetailSheet = dynamic(
+  () => import('./OrderDetailSheet').then((m) => m.OrderDetailSheet),
+  { ssr: false },
+);
+const OrderFormSheet = dynamic(
+  () => import('./OrderFormSheet').then((m) => m.OrderFormSheet),
+  { ssr: false },
+);
 
 const EMPTY_FILTERS: OrderFilterValues = {
   assigneeId: '',
@@ -37,24 +49,37 @@ function buildOrderQuery(q: string, f: OrderFilterValues): string {
   return params.toString();
 }
 
-export function OrdersClient() {
+interface OrdersClientProps {
+  initialOrders?: OrderItem[];
+}
+
+export function OrdersClient({ initialOrders = [] }: OrdersClientProps) {
   const { user, members } = useAppSession();
-  const [orders, setOrders] = useState<OrderItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<OrderItem[]>(initialOrders);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const [q, setQ] = useState('');
   const [appliedFilters, setAppliedFilters] = useState<OrderFilterValues>(EMPTY_FILTERS);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
   const [draftFilters, setDraftFilters] = useState<OrderFilterValues>(EMPTY_FILTERS);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [createMounted, setCreateMounted] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
+  const [detailMounted, setDetailMounted] = useState(false);
 
+  const didMountRef = useRef(false);
+  const prevQRef = useRef('');
   const listAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setOrders(initialOrders);
+  }, [initialOrders]);
 
   const queryString = useMemo(
     () => buildOrderQuery(q, appliedFilters),
@@ -65,7 +90,7 @@ export function OrdersClient() {
     listAbortRef.current?.abort();
     const controller = new AbortController();
     listAbortRef.current = controller;
-    setLoading(true);
+    setRefreshing(true);
     setError('');
     try {
       const url = queryString ? `/api/orders?${queryString}` : '/api/orders';
@@ -82,12 +107,28 @@ export function OrdersClient() {
       setError('Lỗi kết nối máy chủ.');
     } finally {
       if (!controller.signal.aborted) {
-        setLoading(false);
+        setRefreshing(false);
       }
     }
   }, [queryString]);
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      prevQRef.current = q;
+      return;
+    }
+
+    const qChanged = prevQRef.current !== q;
+    prevQRef.current = q;
+
+    if (!qChanged) {
+      void loadOrders();
+      return () => {
+        listAbortRef.current?.abort();
+      };
+    }
+
     const timer = window.setTimeout(() => {
       void loadOrders();
     }, 180);
@@ -95,9 +136,9 @@ export function OrdersClient() {
       window.clearTimeout(timer);
       listAbortRef.current?.abort();
     };
-  }, [loadOrders]);
+  }, [loadOrders, q]);
 
-  // Đếm trực tiếp số đơn khớp khi đang mở ngăn lọc (#305)
+  // Đếm trước số đơn khớp chỉ lấy countOnly=1 (không kéo cả danh sách JSON)
   useEffect(() => {
     if (!drawerOpen) {
       setLoadingCount(false);
@@ -116,7 +157,9 @@ export function OrdersClient() {
       previewAbortRef.current = controller;
       setLoadingCount(true);
       try {
-        const url = draftQuery ? `/api/orders?${draftQuery}` : '/api/orders';
+        const url = draftQuery
+          ? `/api/orders?${draftQuery}&countOnly=1`
+          : '/api/orders?countOnly=1';
         const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
         if (controller.signal.aborted) return;
         if (!res.ok) {
@@ -125,7 +168,11 @@ export function OrdersClient() {
         }
         const data = await res.json().catch(() => null);
         if (controller.signal.aborted) return;
-        setPreviewCount(Array.isArray(data?.orders) ? data.orders.length : null);
+        if (typeof data?.count === 'number') {
+          setPreviewCount(data.count);
+        } else {
+          setPreviewCount(Array.isArray(data?.orders) ? data.orders.length : null);
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setPreviewCount(null);
@@ -234,6 +281,7 @@ export function OrdersClient() {
           onClick={() => {
             setDraftFilters(appliedFilters);
             setPreviewCount(orders.length);
+            setDrawerMounted(true);
             setDrawerOpen(true);
           }}
           aria-label="Mở bộ lọc đơn hàng"
@@ -291,20 +339,20 @@ export function OrdersClient() {
         </p>
       ) : null}
 
-      {loading ? (
-        <div className="rounded-[24px] bg-white p-6 text-center text-sm text-slate-500 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
-          Đang tải danh sách đơn...
-        </div>
-      ) : groupedOrders.length === 0 ? (
+      {groupedOrders.length === 0 && !refreshing ? (
         <div className="rounded-[24px] bg-white p-6 text-center text-sm text-slate-500 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
           Không có đơn hàng nào khớp bộ lọc.
         </div>
+      ) : groupedOrders.length === 0 ? (
+        <div className="rounded-[24px] bg-white p-6 text-center text-sm text-slate-500 shadow-[0_12px_28px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5">
+          Đang tải danh sách đơn...
+        </div>
       ) : (
-        <div className="space-y-4">
-          {groupedOrders.map((group) => (
+        <div className={`space-y-4 transition-opacity ${refreshing ? 'opacity-70' : ''}`}>
+          {groupedOrders.map((group, groupIdx) => (
             <section
               key={group.dateKey}
-              className="overflow-hidden rounded-[24px] bg-white shadow-[0_12px_30px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5"
+              className={`overflow-hidden rounded-[24px] bg-white shadow-[0_12px_30px_-20px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5 ${groupIdx >= 1 ? 'cv-order-group' : ''}`}
             >
               <h2 className="px-4 pt-3.5 pb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
                 {group.label}
@@ -323,7 +371,10 @@ export function OrdersClient() {
                     <li key={order.id}>
                       <button
                         type="button"
-                        onClick={() => setSelectedOrder(order)}
+                        onClick={() => {
+                          setDetailMounted(true);
+                          setSelectedOrder(order);
+                        }}
                         className="flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50/80 active:bg-slate-100/70"
                       >
                         <ChannelBadgeIcon channel={order.channel} />
@@ -361,7 +412,10 @@ export function OrdersClient() {
 
       <button
         type="button"
-        onClick={() => setCreateOpen(true)}
+        onClick={() => {
+          setCreateMounted(true);
+          setCreateOpen(true);
+        }}
         style={{ bottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
         className="fixed right-4 z-20 inline-flex min-h-[50px] items-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-bold text-white shadow-[0_14px_28px_-12px_rgba(15,23,42,0.6)] transition hover:bg-slate-800 active:scale-95"
       >
@@ -369,35 +423,41 @@ export function OrdersClient() {
         Tạo đơn
       </button>
 
-      <FilterDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        draft={draftFilters}
-        members={members}
-        previewCount={previewCount}
-        loadingCount={loadingCount}
-        onDraftChange={(patch) => setDraftFilters((prev) => ({ ...prev, ...patch }))}
-        onReset={() => setDraftFilters(EMPTY_FILTERS)}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setDrawerOpen(false);
-        }}
-      />
+      {(drawerMounted || drawerOpen) && (
+        <FilterDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          draft={draftFilters}
+          members={members}
+          previewCount={previewCount}
+          loadingCount={loadingCount}
+          onDraftChange={(patch) => setDraftFilters((prev) => ({ ...prev, ...patch }))}
+          onReset={() => setDraftFilters(EMPTY_FILTERS)}
+          onApply={() => {
+            setAppliedFilters(draftFilters);
+            setDrawerOpen(false);
+          }}
+        />
+      )}
 
-      <OrderFormSheet
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        currentUser={user}
-        members={members}
-        onCreated={() => void loadOrders()}
-      />
+      {(createMounted || createOpen) && (
+        <OrderFormSheet
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          currentUser={user}
+          members={members}
+          onCreated={() => void loadOrders()}
+        />
+      )}
 
-      <OrderDetailSheet
-        order={selectedOrder}
-        currentUser={user}
-        onClose={() => setSelectedOrder(null)}
-        onUpdated={() => void loadOrders()}
-      />
+      {(detailMounted || selectedOrder !== null) && (
+        <OrderDetailSheet
+          order={selectedOrder}
+          currentUser={user}
+          onClose={() => setSelectedOrder(null)}
+          onUpdated={() => void loadOrders()}
+        />
+      )}
     </div>
   );
 }
