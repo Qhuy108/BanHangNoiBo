@@ -37,3 +37,7 @@ Website **Mobile-first** phục vụ nhóm 4 thành viên bán **1 sản phẩm 
   - Kiểm thử chạy thật `docker compose up --build -d`: migration, bootstrap check, `GET /api/health` (`200`), `POST /api/auth/login` (`200`), `GET /api/auth/me` (`200`) đều pass.
   - Tạo `.github/workflows/ci-docker.yml` (test + build + đẩy GHCR) và tài liệu `docs/AZURE_DEPLOY.md` cho gói Azure for Students.
   - Khắc phục các phát hiện của `quality-critic` (thêm `docker/setup-buildx-action@v3` & `permissions` tối thiểu cho CI, bỏ mật khẩu seed fallback ở production, `chmod 0755` entrypoint, bind Postgres Docker về `127.0.0.1`, hướng dẫn dùng Azure Container Apps Secrets).
+  - Đẩy nhánh `main` lên GitHub (`Qhuy108/BanHangNoiBo`), tạo Azure Container Apps (`cae-sales-internal` & `sales-internal-app`, region `East Asia`, `minReplicas=1`, `0.25 vCPU · 0.5Gi`), test 4G ổn định và tắt `AUTO_SEED_IF_EMPTY=false` (chốt GATE 4).
+- **Giai đoạn 5 — Task 8 (Telegram Bot Nhắc Giao Hàng Tự Động):**
+  - Cài đặt `src/lib/telegram.ts` (escape HTML an toàn, fallback `@telegramUsername` → `<b>Tên</b>`, gọi Bot API có timeout), `src/lib/reminders.ts` (nhắc trước 30 phút, cảnh báo quá hạn, tóm tắt sáng 08:00–08:30 `UTC+7`, khóa nguyên tử + rollback cờ/log khi lỗi mạng), `src/instrumentation.ts` (khởi chạy scheduler đơn lẻ khi `ENABLE_IN_PROCESS_CRON=true`), và `POST /api/cron/reminders` (xác thực `x-cron-secret` constant-time).
+  - Xác minh **39/39 tests** (`tests/reminders.test.ts` + toàn bộ suite), `npx tsc --noEmit` và `npm run build` pass 100%.
